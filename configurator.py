@@ -1,11 +1,10 @@
-"""Typed planner + executor for the Hack-mas configurator.
+"""Deterministic executor TOOL (no brain here).
 
-Input: a short project description (what a coding agent or the human
-would say). Output: a typed plan of effects with cost estimates. The
-policy engine authorizes each step; the executor only runs effects
-that have a real, safe implementation here (GitHub read-only via the
-Sprites connector gateway). Everything else is reported as
-"planned, not executed" -- this demo never fakes a deploy.
+The LLM agent (agent.py) proposes typed steps; policy.py authorizes
+each effect; this module executes only effects with a real, safe
+implementation (GitHub read-only via the Sprites connector gateway).
+Everything else is reported planned_not_executed -- never faked.
+The old keyword planner was deleted in v4: planning is the LLM's job.
 """
 from __future__ import annotations
 
@@ -14,39 +13,6 @@ import subprocess
 import urllib.request
 
 from policy import AuditLog, Step, Verdict, check_step, verdict_to_dict
-
-
-def plan_from_description(description: str) -> list[Step]:
-    """Deterministic planner: keywords in the description select effects.
-
-    A production version would let an LLM draft this plan; the policy
-    engine downstream is what makes that safe, so the demo keeps the
-    planner boring and auditable.
-    """
-    text = description.lower()
-    steps: list[Step] = [
-        Step("github", "whoami"),
-        Step("github", "list_repos", {"per_page": 5}),
-    ]
-    if any(w in text for w in ("repo", "github", "repository")):
-        steps.append(Step("github", "create_repo",
-                          {"name": "hackmas-demo-app", "private": True}))
-    if any(w in text for w in ("deploy", "fly", "host", "online", "ar")):
-        steps += [Step("fly", "create_app", {"name": "hackmas-demo-app"}),
-                  Step("fly", "create_postgres"),
-                  Step("fly", "set_secret_ref", {"ref": "DATABASE_URL"}),
-                  Step("fly", "deploy"),
-                  Step("fly", "health_check")]
-    if any(w in text for w in ("stripe", "payment", "pagamento", "checkout")):
-        steps += [Step("stripe", "create_product_test"),
-                  Step("stripe", "create_price_test"),
-                  Step("stripe", "create_webhook_test")]
-    if any(w in text for w in ("domain", "dns", "cloudflare", "domínio")):
-        steps += [Step("cloudflare", "create_dns_record",
-                       {"name": "app", "type": "CNAME"}),
-                  Step("cloudflare", "set_worker_env_ref",
-                       {"ref": "DATABASE_URL"})]
-    return steps
 
 
 def evaluate(steps: list[Step], approved: bool = False,
