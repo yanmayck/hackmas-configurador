@@ -1,0 +1,3 @@
+# Required only for the env-key fallback brain.
+# Preferred: Sprites Google Gemini connector (key off-Sprite, no SDK needed).
+google-genai
