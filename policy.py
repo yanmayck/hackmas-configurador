@@ -30,6 +30,10 @@ ALLOWLIST: dict[str, set[str]] = {
                "create_webhook_test"},
     "cloudflare": {"create_dns_record", "set_worker_env_ref"},
     "supabase": {"check_connection", "apply_migration"},
+    "railway": {"create_project", "set_env_ref", "deploy", "health_check"},
+    "inngest": {"create_app", "set_env_ref"},
+    "sentry": {"create_project", "set_env_ref"},
+    "resend": {"verify_domain", "set_env_ref"},
     "local": {"write_config", "set_env_ref", "restart_service"},
 }
 
@@ -43,11 +47,17 @@ PREREQUISITES: dict[tuple[str, str], set[tuple[str, str]]] = {
     ("stripe", "create_webhook_test"): {("fly", "deploy")},
     ("cloudflare", "set_worker_env_ref"): {("cloudflare", "create_dns_record")},
     ("supabase", "apply_migration"): {("supabase", "check_connection")},
+    ("railway", "set_env_ref"): {("railway", "create_project")},
+    ("railway", "deploy"): {("railway", "create_project")},
+    ("inngest", "set_env_ref"): {("inngest", "create_app")},
+    ("sentry", "set_env_ref"): {("sentry", "create_project")},
+    ("resend", "set_env_ref"): {("resend", "verify_domain")},
 }
 
 # Effects that always need a human yes, even when allowlisted.
 NEEDS_HUMAN = {"create_repo", "create_app", "create_postgres",
-               "create_dns_record", "apply_migration", "deploy"}
+               "create_dns_record", "apply_migration", "deploy",
+               "create_project", "verify_domain"}
 
 DESTRUCTIVE = {"drop_table", "delete_repo", "delete_dns_record",
                "destroy_app", "delete_database"}
