@@ -35,6 +35,8 @@ ALLOWLIST: dict[str, set[str]] = {
     "sentry": {"create_project", "set_env_ref"},
     "resend": {"verify_domain", "set_env_ref"},
     "local": {"write_config", "set_env_ref", "restart_service"},
+    "sprite": {"deploy", "set_env", "rotate_env", "health_check",
+               "make_public"},
 }
 
 # (service, action) -> effects that must already have happened.
@@ -57,7 +59,7 @@ PREREQUISITES: dict[tuple[str, str], set[tuple[str, str]]] = {
 # Effects that always need a human yes, even when allowlisted.
 NEEDS_HUMAN = {"create_repo", "create_app", "create_postgres",
                "create_dns_record", "apply_migration", "deploy",
-               "create_project", "verify_domain"}
+               "create_project", "verify_domain", "make_public"}
 
 DESTRUCTIVE = {"drop_table", "delete_repo", "delete_dns_record",
                "destroy_app", "delete_database"}
