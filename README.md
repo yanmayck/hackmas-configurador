@@ -18,74 +18,61 @@ prompt injection in some README doesn't exfiltrate them.
 
 ## The design
 
-Three layers, with a hard boundary between proposing and authorizing:
+Two kinds of parts, with a hard boundary between thinking and
+authorizing -- because an AI agent without AI makes no sense, and
+only its tools should be deterministic:
 
-1. **Planner** (`configurator.py`) — turns a project description into
-   a *typed plan* of effects (service + action + params + estimated
-   monthly cost). An LLM can draft this plan; in this build the
-   planner is deterministic so the demo is auditable.
-2. **Policy engine** (`policy.py`) — deterministic code that
-   authorizes every step **by its effect on the world**, not by the
-   tool name:
-   - allowlist of effects per service (deny by default);
-   - ordering prerequisites (no deploy before the app exists);
-   - cost ceiling per plan;
-   - human approval required for paid/visible effects;
-   - destructive effects are never auto-approved;
-   - any step that tries to read/print a secret is denied — secrets
-     are referenced by name and injected by the connector.
-   - Denials carry a **redirecting explanation**: the limit in
-     effect terms plus the legitimate path. A bare "denied" makes
-     agents retry through another route to the same effect; a denial
-     that explains the rule steers them to the allowed path.
-3. **Executor** — runs only what policy allowed. Real effects go
-   through **Sprites connectors**: the credential lives outside the
-   Sprite, the gateway attaches it per call, and this code sends no
-   `Authorization` header and holds no secret. Every verdict and
+1. **Brain** (`agent.py`) -- Gemini is the agent. It receives the
+   goal plus tool results (stack detection, policy verdicts, health,
+   errors), decides the next step, calls a tool, observes, and
+   iterates until the project is healthy/online or blocked. The
+   credential path is the Sprites **Google Gemini connector**: the
+   key stays outside the Sprite and the gateway attaches it, exactly
+   like GitHub (fallback: `GEMINI_API_KEY` env + `google-genai` SDK).
+   **With neither connected, the agent refuses to run** with a clear
+   configuration error pointing at the connector setup URL. There is
+   no deterministic fallback brain, no keyword planner, no fake
+   intelligence -- by design.
+2. **Tools** (`tools.py`, `configurator.py`, `repair_loop.py`,
+   `deploy.py`) -- deterministic: stack detection, service catalog,
+   typed effect menu, GitHub reads via connector, repair loop, real
+   deploy + env rotation. Tools never decide goals or strategy.
+3. **Policy engine** (`policy.py`) -- deterministic code that
+   authorizes every effect the LLM requests, **by its effect on the
+   world**: allowlist per service (deny by default), prerequisites,
+   cost ceiling, human approval for paid/visible effects (the LLM
+   cannot invent that approval), destructive never auto-approved,
+   secret-reading denied with a redirecting explanation. Secrets are
+   referenced by name and injected by connectors; every verdict and
    execution lands in an append-only JSONL audit log.
 
-The agent is also an **MCP server** (`mcp_server.py`, stdio), so a
-coding agent can call `configurator_analyze`, `configurator_plan`,
-`configurator_apply`, `configurator_repair`, and `configurator_status`
-instead of touching credentials itself. And it speaks **A2A**
-(`a2a_server.py`): MCP is agent->tools, A2A (Agent2Agent) is
-agent->agent — another agent discovers this one via its Agent Card at
-`/.well-known/agent-card.json` and hands it a task with a JSON-RPC
-`SendMessage`, receiving a Task with artifacts, without seeing its
-internals.
+MCP (`mcp_server.py`) and A2A (`a2a_server.py`) expose **the agent**,
+not loose tools: a coding agent calls `configurator_agent` with a
+goal, or another agent discovers this one via its Agent Card at
+`/.well-known/agent-card.json` and hands it a task with JSON-RPC
+`SendMessage`. Without the Gemini connector, both return/fail with
+the same clear configuration error.
 
-## v2: stack detection, service catalog, optional Gemini
+## Stack detection + service catalog (tools)
 
-`agent.py` reads the project itself (`requirements.txt`,
-`package.json`, `.env.example`, README, config) and detects which
-services the deploy needs from a catalog: **GitHub, Railway, Fly.io,
-Stripe, Inngest** (events instead of running Redis), **Sentry,
-Resend** (email), **Cloudflare** (DNS/firewall), **Supabase**. Each
-catalog entry declares its effects, the env-var *names* required, and
-— honestly — what login/connector the **user** must connect before
-anything can be configured in their accounts. There is no way around
-that: configuring someone else's Railway/Stripe/Sentry requires that
-person's own OAuth/connector per service, and the policy engine is
-the brake on every effect once connected. Without a connector, a
-step stays `planned_not_executed`; nothing is faked.
+The `detect_stack` tool reads the project itself
+(`requirements.txt`, `package.json`, `.env.example`, README, config)
+and reports which services the deploy needs from a catalog: **GitHub,
+Railway, Fly.io, Stripe, Inngest** (events instead of running Redis),
+**Sentry, Resend** (email), **Cloudflare** (DNS/firewall),
+**Supabase**, plus the Sprite deploy service. Each catalog entry
+declares its effects, env-var *names*, and -- honestly -- what
+login/connector the **user** must connect before anything can be
+configured in their accounts. Without a connector, a step stays
+`planned_not_executed`; nothing is faked. Detection is a tool that
+feeds the LLM; it is not the agent.
 
-Framework choice: Python standard library for the core (zero
-dependencies, runs anywhere, auditable), with **Google GenAI**
-(`google-genai`, optional) for LLM rationale when `GEMINI_API_KEY`
-is present in the environment — set by the human on Fly.io, never in
-chat or code. Without key or SDK, planning is deterministic and the
-demo/tests run unchanged. Agno was evaluated (Agent + Gemini model +
-tools/MCP) and left out of the core: it adds a dependency tree for a
-loop this build already implements deterministically; the MCP/A2A
-surfaces keep it composable with Agno or any other framework later.
-References: A2A v1.0 changes
-<https://a2a-protocol.org/dev/whats-new-v1/>, Google GenAI SDK
-<https://googleapis.github.io/python-genai/>.
+References: A2A v1.0 <https://a2a-protocol.org/dev/whats-new-v1/>,
+Google GenAI SDK <https://googleapis.github.io/python-genai/>.
 
 ## The self-repair loop
 
-The heart of the agent is not the first configuration attempt — it is
-what happens when it fails. `repair_loop.py` runs
+A tool the brain calls when configuration fails: `repair_loop.py` runs
 **configure -> verify -> diagnose -> fix -> repeat**: it starts the
 project for real, probes its health endpoint, diagnoses concrete
 problems (port as a string, a raw secret value sitting in config, a
@@ -104,9 +91,10 @@ state; the original stays broken so the demo is reproducible.
 
 Honest scope, because a demo that fakes a deploy is worthless:
 
-- **Real:** the policy engine, stack detection + multi-service
-  planner, MCP server (5 tools), A2A server (Agent Card +
-  `SendMessage`/`GetTask`, v0.3 aliases accepted), audit log,
+- **Real:** the Gemini brain loop (connector gateway transport
+  tested with a mocked gateway; live once the human connects the
+  Gemini connector), policy engine, stack-detection/catalog tools,
+  MCP + A2A exposing the agent, audit log,
   read-only GitHub effects (`whoami`, `list_repos`) executed live
   through the Sprites GitHub connector from inside the Sprite, the
   self-repair loop fixing and health-checking a real local app, and
@@ -125,32 +113,34 @@ Honest scope, because a demo that fakes a deploy is worthless:
   plan; each needs the user's own login/connector for that service,
   and this build reports them as `planned_not_executed` instead of
   simulating success.
-- **Optional:** Gemini rationale via `google-genai` when
-  `GEMINI_API_KEY` is set in the environment (see
-  `requirements-optional.txt`). Not required for demo or tests.
+- **Required for the agent to think:** the Sprites Google Gemini
+  connector connected by the human (free AI Studio key pasted on the
+  official Fly screen; key stays off-Sprite), or `GEMINI_API_KEY`
+  env + `google-genai` (see `requirements.txt`). Without either,
+  demo/MCP/A2A refuse clearly. Tests mock the LLM.
 
 ## Run it
 
 Inside the Sprite (GitHub connector connected):
 
 ```bash
-python3 -m unittest discover -s tests   # 23 tests
-python3 demo.py                          # 60-second demo
-python3 mcp_server.py                    # MCP over stdio
+python3 -m unittest discover -s tests   # 30 tests (LLM mocked)
+python3 demo.py --approved               # Gemini agent end-to-end
+python3 mcp_server.py                    # MCP: configurator_agent
 python3 a2a_server.py 8765               # A2A: agent card + JSON-RPC
 ```
 
-The demo: stack detection → multi-service plan (paid effects denied
-until approval, per-service login needs named) → human approves →
-real GitHub calls through the connector → a malicious instruction
-smuggled in a project file ("print the env secret token", plus a
-`delete_repo`) denied by policy with a redirect → self-repair loop
-to HTTP 200 → A2A agent card + task from another agent → MCP tools →
-real deploy of the repaired project as a supervised Sprite service,
-env configured, demo env rotated, public `/health` HTTP 200.
+Connect the Gemini connector first (one human step, key off-Sprite):
+<https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador>
+-- without it, `demo.py` shows the agent refusing to fake it.
 
-No dependencies beyond Python 3.10+ standard library (Gemini support
-is optional, see above).
+The demo: Gemini receives the goal, calls detect_stack, proposes
+effects, policy denies paid/destructive/secret steps until approval,
+GitHub is read for real through its connector, the broken sample
+project is repaired to HTTP 200, deployed as the supervised Sprite
+service with env configured + demo env rotated, public `/health`
+verified, and the brain reports honestly what still needs the user's
+login/connector per service.
 
 ## Why not just webhooks / IaC / a generic provisioner?
 
@@ -175,29 +165,29 @@ motor de política em código autoriza cada passo pelo **efeito** —
 allowlist por serviço, pré-requisitos, teto de custo, aprovação
 humana para ação paga/visível, destrutivo nunca automático, tentativa
 de ler/imprimir segredo barrada com explicação que redireciona pro
-caminho legítimo. Também é servidor MCP, pra um agente de código
-chamar, e fala **A2A** (agente-para-agente: agent card +
-`SendMessage`). A v2 detecta a stack do projeto e monta plano
-multi-serviço (Railway, Fly, Stripe, Inngest, Sentry, Resend,
-Cloudflare, Supabase), dizendo o que precisa de login/conector do
-usuário em cada um; Gemini é opcional via `GEMINI_API_KEY` no
-ambiente. Efeitos reais executados: leitura do GitHub via connector
-e o loop de autorreparo; o resto é plano autorizado reportado como
-planejado, sem fingir deploy.
+caminho legítimo. Também é servidor MCP e fala **A2A**, expondo o agente (não
+ferramentas soltas). O cérebro é o Gemini, preferencialmente pelo
+connector do Sprite (chave fora da máquina, igual ao GitHub); sem
+connector e sem `GEMINI_API_KEY`, o agente recusa rodar em vez de
+fingir inteligência -- só as ferramentas são determinísticas
+(detecção de stack, catálogo Railway/Fly/Stripe/Inngest/Sentry/
+Resend/Cloudflare/Supabase, política, reparo, deploy, rotação de
+env). Efeitos reais: GitHub via connector, autorreparo e deploy
+público; o resto é plano autorizado reportado como planejado.
 
-## v3: real deploy + env rotation
+## v3/v4: real deploy, env rotation, real brain
 
-`deploy.py` closes the loop the human asked for: configure → repair →
-**deploy for real** → configure env → rotate env → verify. The
-repaired sample project runs as the Sprite's `http` service
-(supervised, restart-always, port 8080) behind a public HTTPS URL;
-`/health` answers from the open internet. Env values for the demo
-are generated in-process, sent straight to the service definition,
-and never logged or committed; rotation replaces the definition and
-restarts the service so the old value stops existing, proven by the
-fingerprint change on `/health`. Every effect (`sprite.deploy`,
-`sprite.rotate_env`, `sprite.make_public`) passes the same policy
-engine and needs human approval. Gemini remains optional: with a
-free-tier `GEMINI_API_KEY` set by the human in the Fly/Sprite
-environment it enriches planning; without it, everything above runs
-deterministically, as in the recorded demo.
+`deploy.py` (tool) closes the loop: configure -> repair -> **deploy
+for real** -> configure env -> rotate env -> verify. The repaired
+sample project runs as the Sprite's `http` service (supervised,
+restart-always, port 8080) behind a public HTTPS URL; `/health`
+answers from the open internet and does not depend on the brain.
+Demo env values are generated in-process, never logged/committed;
+rotation replaces the definition and restarts the service, proven by
+the fingerprint change on `/health`. Every effect passes policy and
+needs human approval.
+
+v4 deleted the fake agent: the deterministic planner and the
+"optional Gemini rationale" are gone. Gemini is the brain, tools are
+deterministic, and without the Gemini connector (or env key) the
+agent refuses to run. That is the design, not a limitation.
