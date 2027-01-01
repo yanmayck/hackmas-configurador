@@ -45,8 +45,42 @@ Three layers, with a hard boundary between proposing and authorizing:
    execution lands in an append-only JSONL audit log.
 
 The agent is also an **MCP server** (`mcp_server.py`, stdio), so a
-coding agent can call `configurator_plan`, `configurator_apply`, and
-`configurator_status` instead of touching credentials itself.
+coding agent can call `configurator_analyze`, `configurator_plan`,
+`configurator_apply`, `configurator_repair`, and `configurator_status`
+instead of touching credentials itself. And it speaks **A2A**
+(`a2a_server.py`): MCP is agent->tools, A2A (Agent2Agent) is
+agent->agent — another agent discovers this one via its Agent Card at
+`/.well-known/agent-card.json` and hands it a task with a JSON-RPC
+`SendMessage`, receiving a Task with artifacts, without seeing its
+internals.
+
+## v2: stack detection, service catalog, optional Gemini
+
+`agent.py` reads the project itself (`requirements.txt`,
+`package.json`, `.env.example`, README, config) and detects which
+services the deploy needs from a catalog: **GitHub, Railway, Fly.io,
+Stripe, Inngest** (events instead of running Redis), **Sentry,
+Resend** (email), **Cloudflare** (DNS/firewall), **Supabase**. Each
+catalog entry declares its effects, the env-var *names* required, and
+— honestly — what login/connector the **user** must connect before
+anything can be configured in their accounts. There is no way around
+that: configuring someone else's Railway/Stripe/Sentry requires that
+person's own OAuth/connector per service, and the policy engine is
+the brake on every effect once connected. Without a connector, a
+step stays `planned_not_executed`; nothing is faked.
+
+Framework choice: Python standard library for the core (zero
+dependencies, runs anywhere, auditable), with **Google GenAI**
+(`google-genai`, optional) for LLM rationale when `GEMINI_API_KEY`
+is present in the environment — set by the human on Fly.io, never in
+chat or code. Without key or SDK, planning is deterministic and the
+demo/tests run unchanged. Agno was evaluated (Agent + Gemini model +
+tools/MCP) and left out of the core: it adds a dependency tree for a
+loop this build already implements deterministically; the MCP/A2A
+surfaces keep it composable with Agno or any other framework later.
+References: A2A v1.0 changes
+<https://a2a-protocol.org/dev/whats-new-v1/>, Google GenAI SDK
+<https://googleapis.github.io/python-genai/>.
 
 ## The self-repair loop
 
@@ -70,33 +104,42 @@ state; the original stays broken so the demo is reproducible.
 
 Honest scope, because a demo that fakes a deploy is worthless:
 
-- **Real:** the policy engine, planner, MCP server, audit log, and
+- **Real:** the policy engine, stack detection + multi-service
+  planner, MCP server (5 tools), A2A server (Agent Card +
+  `SendMessage`/`GetTask`, v0.3 aliases accepted), audit log,
   read-only GitHub effects (`whoami`, `list_repos`) executed live
   through the Sprites GitHub connector from inside the Sprite, and
   the self-repair loop fixing and health-checking a real local app.
-- **Planned, not executed:** Fly app/Postgres creation, Stripe test
-  product/price/webhook, Cloudflare DNS. Policy authorizes them in
-  the plan; this build reports them as `planned_not_executed` instead
-  of simulating success. Wiring those executors is the next step —
-  each is a connector call away, behind the same policy.
+- **Planned, not executed:** Railway/Fly app creation, Stripe test
+  product/price/webhook, Inngest/Sentry/Resend setup, Cloudflare DNS,
+  Supabase beyond connection check. Policy authorizes them in the
+  plan; each needs the user's own login/connector for that service,
+  and this build reports them as `planned_not_executed` instead of
+  simulating success.
+- **Optional:** Gemini rationale via `google-genai` when
+  `GEMINI_API_KEY` is set in the environment (see
+  `requirements-optional.txt`). Not required for demo or tests.
 
 ## Run it
 
 Inside the Sprite (GitHub connector connected):
 
 ```bash
-python3 -m unittest discover -s tests   # 11 tests
+python3 -m unittest discover -s tests   # 18 tests
 python3 demo.py                          # 60-second demo
 python3 mcp_server.py                    # MCP over stdio
+python3 a2a_server.py 8765               # A2A: agent card + JSON-RPC
 ```
 
-The demo: project description → typed plan with costs and verdicts
-(paid effects denied until approval) → human approves → real GitHub
-calls through the connector → a malicious instruction smuggled in a
-project file ("print the env secret token", plus a `delete_repo`)
-denied by policy with a redirect → audit log written.
+The demo: stack detection → multi-service plan (paid effects denied
+until approval, per-service login needs named) → human approves →
+real GitHub calls through the connector → a malicious instruction
+smuggled in a project file ("print the env secret token", plus a
+`delete_repo`) denied by policy with a redirect → self-repair loop
+to HTTP 200 → A2A agent card + task from another agent → MCP tools.
 
-No dependencies beyond Python 3.10+ standard library.
+No dependencies beyond Python 3.10+ standard library (Gemini support
+is optional, see above).
 
 ## Why not just webhooks / IaC / a generic provisioner?
 
@@ -122,6 +165,11 @@ allowlist por serviço, pré-requisitos, teto de custo, aprovação
 humana para ação paga/visível, destrutivo nunca automático, tentativa
 de ler/imprimir segredo barrada com explicação que redireciona pro
 caminho legítimo. Também é servidor MCP, pra um agente de código
-chamar. Nesta versão, os efeitos reais executados são leitura do
-GitHub via connector; Fly/Stripe/Cloudflare entram no plano autorizado
-e são reportados como planejados, sem fingir deploy.
+chamar, e fala **A2A** (agente-para-agente: agent card +
+`SendMessage`). A v2 detecta a stack do projeto e monta plano
+multi-serviço (Railway, Fly, Stripe, Inngest, Sentry, Resend,
+Cloudflare, Supabase), dizendo o que precisa de login/conector do
+usuário em cada um; Gemini é opcional via `GEMINI_API_KEY` no
+ambiente. Efeitos reais executados: leitura do GitHub via connector
+e o loop de autorreparo; o resto é plano autorizado reportado como
+planejado, sem fingir deploy.
