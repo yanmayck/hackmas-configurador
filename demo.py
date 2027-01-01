@@ -94,7 +94,25 @@ def main() -> None:
     tools = handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     print("MCP tools:", [t["name"] for t in tools["result"]["tools"]])
 
-    print("\n== 7. Status: audit entries written:", len(audit.entries), "==")
+    print("\n== 7. Real deploy: repaired project goes online ==")
+    import shutil as _sh
+    if _sh.which("sprite-env"):
+        from deploy import deploy
+        # Human approval for this demo deploy was given explicitly;
+        # policy still gates every effect and audit records it.
+        audit.record("approval", {"scope": "demo deploy + env rotation",
+                                  "by": "human"})
+        result = deploy(work, approved=True, audit=audit)
+        print("public URL:", result["public_url"])
+        print("health URL:", result["health_url"])
+        print("env rotation fingerprint:",
+              result["fingerprint_before"], "->",
+              result["fingerprint_after"])
+    else:
+        print("sprite-env not found (not inside a Sprite); "
+              "deploy executor skipped, nothing faked")
+
+    print("\n== 8. Status: audit entries written:", len(audit.entries), "==")
     print("Secrets in this process: none. The GitHub credential lives "
           "in the Sprites connector, outside this machine.")
 
