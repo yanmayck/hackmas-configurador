@@ -1,4 +1,4 @@
-"""v2 tests: stack detection, catalog plan, Gemini-off mode, A2A, MCP."""
+"""Tool tests: stack detection, catalog, policy, A2A/MCP surfaces."""
 import json
 import os
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent import CATALOG, detect_stack, gemini_rationale, plan_for_project
+from tools import CATALOG, catalog_for, detect_stack, propose_effects
 from configurator import evaluate
 from policy import Step, check_step
 
@@ -24,23 +24,26 @@ class TestAgentLayer(unittest.TestCase):
         # env names only -- no values anywhere in detection output
         self.assertNotIn("FAKE-PASSWORD", json.dumps(stack))
 
-    def test_plan_catalog_honest(self):
-        plan = plan_for_project("sample_project",
-                                description="Railway + Cloudflare domain")
+    def test_catalog_and_effect_menu_honest(self):
+        catalog = catalog_for(["railway", "cloudflare"])
         for svc in ("railway", "cloudflare"):
-            self.assertIn(svc, plan["catalog"])
-            self.assertIn("needs_user_login", plan["catalog"][svc])
-        verdicts = evaluate(plan["steps"], approved=False)
+            self.assertIn("needs_user_login", catalog[svc])
+        steps = [Step(e["service"], e["action"], e["params"])
+                 for e in propose_effects(["railway", "cloudflare"])]
+        verdicts = evaluate(steps, approved=False)
         denied = [v for v in verdicts if not v.allowed]
         self.assertTrue(denied)  # paid/visible effects wait for human
         self.assertTrue(all(v.redirect for v in denied))
 
-    def test_gemini_absent_is_deterministic(self):
+    def test_no_key_agent_refuses(self):
+        from agent import MissingLLMError, run_agent
         old = {k: os.environ.pop(k, None)
                for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
         try:
-            out = gemini_rationale({"services_needed": ["github"]})
-            self.assertEqual(out["mode"], "deterministic")
+            with self.assertRaises(MissingLLMError) as ctx:
+                run_agent("configure this project")
+            self.assertIn("GEMINI_API_KEY", str(ctx.exception))
+            self.assertIn("will not fake it", str(ctx.exception))
         finally:
             for k, v in old.items():
                 if v is not None:
@@ -84,11 +87,20 @@ class TestA2A(unittest.TestCase):
                 data=json.dumps(rpc).encode(),
                 headers={"Content-Type": "application/json",
                          "A2A-Version": "1.0"})
-            resp = json.loads(urllib.request.urlopen(req).read())
+            old = {k: os.environ.pop(k, None)
+                   for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+            try:
+                resp = json.loads(urllib.request.urlopen(req).read())
+            finally:
+                for k, v in old.items():
+                    if v is not None:
+                        os.environ[k] = v
             task = resp["result"]["task"]
+            # No LLM key -> agent refuses; task fails, never faked.
             self.assertEqual(task["status"]["state"],
-                             "TASK_STATE_COMPLETED")
-            self.assertTrue(task["artifacts"])
+                             "TASK_STATE_FAILED")
+            self.assertIn("GEMINI_API_KEY",
+                          task["status"]["message"]["parts"][0]["text"])
             # GetTask round-trip (v0.3 alias too)
             rpc2 = {"jsonrpc": "2.0", "id": 8, "method": "tasks/get",
                     "params": {"id": task["id"]}}
@@ -102,13 +114,12 @@ class TestA2A(unittest.TestCase):
             server.shutdown()
 
 
-class TestMCPAnalyze(unittest.TestCase):
-    def test_analyze_tool(self):
+class TestMCPStatus(unittest.TestCase):
+    def test_status_tool(self):
         from mcp_server import call_tool
-        out = call_tool("configurator_analyze",
-                        {"project_dir": "sample_project"})
-        self.assertIn("stripe", out["stack"]["services_needed"])
-        self.assertIn("deterministic", out["llm"]["mode"])
+        out = call_tool("configurator_status", {})
+        self.assertIn("llm_configured", out)
+        self.assertIn("allowlist", out)
 
 
 if __name__ == "__main__":
