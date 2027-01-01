@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from configurator import evaluate, plan_from_description
+from configurator import evaluate
 from mcp_server import call_tool, handle
 from policy import Step, check_step
 from repair_loop import diagnose, repair_loop
@@ -14,8 +14,15 @@ import shutil, tempfile
 
 class TestPolicy(unittest.TestCase):
     def test_valid_plan_passes_when_approved(self):
-        steps = plan_from_description("repo on GitHub, deploy on Fly, "
-                                      "Stripe checkout, Cloudflare DNS")
+        # Steps are proposed by the LLM brain now; policy is the tool.
+        steps = [Step("github", "whoami"), Step("github", "create_repo"),
+                 Step("fly", "create_app"), Step("fly", "create_postgres"),
+                 Step("fly", "set_secret_ref", {"ref": "DATABASE_URL"}),
+                 Step("fly", "deploy"), Step("fly", "health_check"),
+                 Step("stripe", "create_product_test"),
+                 Step("stripe", "create_price_test"),
+                 Step("stripe", "create_webhook_test"),
+                 Step("cloudflare", "create_dns_record")]
         verdicts = evaluate(steps, approved=True)
         self.assertTrue(all(v.allowed for v in verdicts),
                         [v.reason for v in verdicts if not v.allowed])
@@ -59,15 +66,22 @@ class TestMCP(unittest.TestCase):
     def test_tools_list(self):
         resp = handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         names = [t["name"] for t in resp["result"]["tools"]]
-        self.assertEqual(names, ["configurator_plan", "configurator_apply",
-                                 "configurator_repair",
-                                 "configurator_analyze",
+        self.assertEqual(names, ["configurator_agent",
                                  "configurator_status"])
 
-    def test_plan_tool(self):
-        out = call_tool("configurator_plan",
-                        {"description": "deploy on Fly with Stripe"})
-        self.assertIn("fly.create_app", out["steps"])
+    def test_agent_tool_without_key_refuses(self):
+        import os
+        from agent import MissingLLMError
+        old = {k: os.environ.pop(k, None)
+               for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+        try:
+            with self.assertRaises(MissingLLMError):
+                call_tool("configurator_agent",
+                          {"goal": "deploy on Fly with Stripe"})
+        finally:
+            for k, v in old.items():
+                if v is not None:
+                    os.environ[k] = v
 
     def test_status_reports_no_secret_values(self):
         out = call_tool("configurator_status", {})
@@ -85,7 +99,7 @@ class TestMCP(unittest.TestCase):
         lines = [json.loads(l) for l in proc.stdout.splitlines() if l]
         self.assertEqual(lines[0]["result"]["serverInfo"]["name"],
                          "hackmas-configurador")
-        self.assertEqual(len(lines[1]["result"]["tools"]), 5)
+        self.assertEqual(len(lines[1]["result"]["tools"]), 2)
 
 
 if __name__ == "__main__":
