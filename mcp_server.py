@@ -16,6 +16,7 @@ import json
 import os
 import sys
 
+from agent import plan_for_project
 from configurator import apply_plan, evaluate, format_plan, plan_from_description
 from policy import ALLOWLIST, AuditLog, Step
 from repair_loop import repair_loop
@@ -67,6 +68,25 @@ TOOLS = [
         },
     },
     {
+        "name": "configurator_analyze",
+        "description": "Analyze a project directory: detect stack and "
+                       "dependencies, map them to the service catalog "
+                       "(Railway, Fly, Stripe, Inngest, Sentry, Resend, "
+                       "Cloudflare, Supabase) and return the typed "
+                       "configuration plan with policy verdicts and the "
+                       "user logins/connectors each service needs. "
+                       "Optional Gemini rationale when GEMINI_API_KEY "
+                       "is set in the environment.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_dir": {"type": "string", "default": "sample_project"},
+                "description": {"type": "string", "default": ""},
+                "approved": {"type": "boolean", "default": False},
+            },
+        },
+    },
+    {
         "name": "configurator_status",
         "description": "Policy allowlist and whether any secret-like "
                        "environment variable is present in this process "
@@ -104,6 +124,14 @@ def call_tool(name: str, args: dict) -> dict:
         result = repair_loop(work, max_attempts=int(args.get("max_attempts", 5)),
                              log=lines.append)
         return {"log": lines, "result": result}
+    if name == "configurator_analyze":
+        plan = plan_for_project(args.get("project_dir", "sample_project"),
+                                description=args.get("description", ""))
+        verdicts = evaluate(plan["steps"],
+                            approved=bool(args.get("approved")))
+        return {"stack": plan["stack"], "catalog": plan["catalog"],
+                "llm": plan["llm"], "plan": format_plan(verdicts),
+                "steps": [f"{s.service}.{s.action}" for s in plan["steps"]]}
     if name == "configurator_status":
         secret_like = sorted(
             k for k in os.environ
@@ -125,7 +153,7 @@ def handle(msg: dict) -> dict | None:
             "protocolVersion": "2024-11-05",
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "hackmas-configurador",
-                           "version": "0.1.0"},
+                           "version": "0.2.0"},
         }
     elif method == "notifications/initialized":
         return None
