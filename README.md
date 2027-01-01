@@ -108,9 +108,18 @@ Honest scope, because a demo that fakes a deploy is worthless:
   planner, MCP server (5 tools), A2A server (Agent Card +
   `SendMessage`/`GetTask`, v0.3 aliases accepted), audit log,
   read-only GitHub effects (`whoami`, `list_repos`) executed live
-  through the Sprites GitHub connector from inside the Sprite, and
-  the self-repair loop fixing and health-checking a real local app.
-- **Planned, not executed:** Railway/Fly app creation, Stripe test
+  through the Sprites GitHub connector from inside the Sprite, the
+  self-repair loop fixing and health-checking a real local app, and
+  (v3) a **real deploy**: the repaired project registered as the
+  Sprite's supervised `http` service with env vars configured and a
+  demo env var **rotated** (definition replaced + service restarted;
+  proof is the SHA-256 fingerprint on `/health` changing, value never
+  shown), live at a public URL. Note: Sprite service env is visible
+  in the service definition to the org, so only demo values go there;
+  real credentials stay in connectors, never in env definitions.
+- **Planned, not executed:** Railway/Fly Machine app creation (the
+  Fly connector is not connected and `flyctl` inside the Sprite has
+  no token; connecting it is a human dashboard click), Stripe test
   product/price/webhook, Inngest/Sentry/Resend setup, Cloudflare DNS,
   Supabase beyond connection check. Policy authorizes them in the
   plan; each needs the user's own login/connector for that service,
@@ -125,7 +134,7 @@ Honest scope, because a demo that fakes a deploy is worthless:
 Inside the Sprite (GitHub connector connected):
 
 ```bash
-python3 -m unittest discover -s tests   # 18 tests
+python3 -m unittest discover -s tests   # 23 tests
 python3 demo.py                          # 60-second demo
 python3 mcp_server.py                    # MCP over stdio
 python3 a2a_server.py 8765               # A2A: agent card + JSON-RPC
@@ -136,7 +145,9 @@ until approval, per-service login needs named) → human approves →
 real GitHub calls through the connector → a malicious instruction
 smuggled in a project file ("print the env secret token", plus a
 `delete_repo`) denied by policy with a redirect → self-repair loop
-to HTTP 200 → A2A agent card + task from another agent → MCP tools.
+to HTTP 200 → A2A agent card + task from another agent → MCP tools →
+real deploy of the repaired project as a supervised Sprite service,
+env configured, demo env rotated, public `/health` HTTP 200.
 
 No dependencies beyond Python 3.10+ standard library (Gemini support
 is optional, see above).
@@ -173,3 +184,20 @@ usuário em cada um; Gemini é opcional via `GEMINI_API_KEY` no
 ambiente. Efeitos reais executados: leitura do GitHub via connector
 e o loop de autorreparo; o resto é plano autorizado reportado como
 planejado, sem fingir deploy.
+
+## v3: real deploy + env rotation
+
+`deploy.py` closes the loop the human asked for: configure → repair →
+**deploy for real** → configure env → rotate env → verify. The
+repaired sample project runs as the Sprite's `http` service
+(supervised, restart-always, port 8080) behind a public HTTPS URL;
+`/health` answers from the open internet. Env values for the demo
+are generated in-process, sent straight to the service definition,
+and never logged or committed; rotation replaces the definition and
+restarts the service so the old value stops existing, proven by the
+fingerprint change on `/health`. Every effect (`sprite.deploy`,
+`sprite.rotate_env`, `sprite.make_public`) passes the same policy
+engine and needs human approval. Gemini remains optional: with a
+free-tier `GEMINI_API_KEY` set by the human in the Fly/Sprite
+environment it enriches planning; without it, everything above runs
+deterministically, as in the recorded demo.
