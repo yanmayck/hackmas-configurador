@@ -5,9 +5,11 @@ with v0.3 aliases accepted):
 - GET  /.well-known/agent-card.json  -> Agent Card (discovery)
 - POST /a2a  JSON-RPC 2.0: SendMessage (alias message/send),
   GetTask (alias tasks/get)
-A message becomes a Task (submitted -> working -> completed/failed)
-whose artifact carries the configuration plan + policy verdicts, or
-the self-repair result. MCP (mcp_server.py) is agent->tools; A2A is
+A message becomes a Task: the Gemini brain (agent.py) works the goal
+with deterministic tools behind the policy engine, and the artifact
+carries its summary + tool history. Without the Gemini connector/env key the task
+FAILS with a clear configuration error -- no deterministic fake agent.
+MCP (mcp_server.py) is agent->tools; A2A is
 agent->agent: another agent hands this one a unit of work without
 seeing its internals. The policy engine still authorizes every
 effect; A2A callers get plans/results, never credentials.
@@ -24,10 +26,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from agent import plan_for_project
-from configurator import evaluate, format_plan
-from repair_loop import repair_loop
-import shutil
+from agent import MissingLLMError, run_agent
 
 TASKS: dict[str, dict] = {}
 _LOCK = threading.Lock()
@@ -36,13 +35,18 @@ _LOCK = threading.Lock()
 def agent_card(base_url: str) -> dict:
     return {
         "name": "hackmas-configurador",
-        "description": "Personal agent on a Fly.io Sprite that configures "
-                       "a new project's infrastructure (GitHub, Railway, "
-                       "Fly.io, Stripe, Inngest, Sentry, Resend, "
-                       "Cloudflare, Supabase) and keeps fixing it until "
-                       "it runs. Policy in code authorizes every effect; "
-                       "secrets stay in connectors, never in the agent.",
-        "version": "0.2.0",
+        "description": "Gemini-powered personal agent on a Fly.io "
+                       "Sprite that configures a new project's "
+                       "infrastructure (GitHub, Railway, Fly.io, Stripe, "
+                       "Inngest, Sentry, Resend, Cloudflare, Supabase) "
+                       "and keeps fixing/deploying it until it runs "
+                       "online. The LLM is the brain; tools are "
+                       "deterministic; policy in code authorizes every "
+                       "effect; secrets stay in connectors. Requires "
+                       "the Gemini connector (key off-Sprite) or "
+                       "GEMINI_API_KEY env -- without either, tasks "
+                       "fail with a configuration error.",
+        "version": "0.4.0",
         "supportedInterfaces": [{
             "url": f"{base_url}/a2a",
             "protocolBinding": "JSONRPC",
@@ -75,7 +79,7 @@ def _text_of(message: dict) -> str:
     return " ".join(t for t in texts if t).strip()
 
 
-def run_task(message: dict) -> dict:
+def run_task(message: dict, brain=None) -> dict:
     text = _text_of(message)
     task_id = str(uuid.uuid4())
     context_id = message.get("contextId") or str(uuid.uuid4())
@@ -85,32 +89,20 @@ def run_task(message: dict) -> dict:
     with _LOCK:
         TASKS[task_id] = task
     try:
-        if "repair" in text.lower():
-            work = Path("sample_project_work")
-            if work.exists():
-                shutil.rmtree(work)
-            shutil.copytree("sample_project", work)
-            lines: list[str] = []
-            result = repair_loop(work, max_attempts=5, log=lines.append)
-            payload = {"repair": result, "log": lines}
-            summary = (f"repair {result['status']} in "
-                       f"{result['attempts']} attempt(s)")
-        else:
-            plan = plan_for_project("sample_project", description=text)
-            verdicts = evaluate(plan["steps"], approved=False)
-            payload = {"stack": plan["stack"], "catalog": plan["catalog"],
-                       "llm": plan["llm"],
-                       "plan": format_plan(verdicts),
-                       "steps": [f"{s.service}.{s.action}"
-                                 for s in plan["steps"]]}
-            summary = ("services needed: "
-                       + ", ".join(plan["stack"]["services_needed"]))
+        result = run_agent(text or "configure this project until it runs",
+                           brain=brain, log=lambda *a: None)
         task["status"] = {"state": "TASK_STATE_COMPLETED"}
         task["artifacts"] = [{
             "artifactId": str(uuid.uuid4()), "name": "result",
-            "parts": [{"text": summary},
-                      {"data": payload,
+            "parts": [{"text": result["summary"]},
+                      {"data": {"status": result["status"],
+                                "steps": result["steps"],
+                                "history": result["history"]},
                        "mediaType": "application/json"}]}]
+    except MissingLLMError as exc:
+        task["status"] = {"state": "TASK_STATE_FAILED",
+                          "message": {"role": "ROLE_AGENT", "parts": [
+                              {"text": f"configuration error: {exc}"}]}}
     except Exception as exc:
         task["status"] = {"state": "TASK_STATE_FAILED",
                           "message": {"role": "ROLE_AGENT",
