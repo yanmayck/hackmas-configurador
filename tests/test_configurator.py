@@ -61,6 +61,7 @@ class TestMCP(unittest.TestCase):
         names = [t["name"] for t in resp["result"]["tools"]]
         self.assertEqual(names, ["configurator_plan", "configurator_apply",
                                  "configurator_repair",
+                                 "configurator_analyze",
                                  "configurator_status"])
 
     def test_plan_tool(self):
@@ -84,7 +85,7 @@ class TestMCP(unittest.TestCase):
         lines = [json.loads(l) for l in proc.stdout.splitlines() if l]
         self.assertEqual(lines[0]["result"]["serverInfo"]["name"],
                          "hackmas-configurador")
-        self.assertEqual(len(lines[1]["result"]["tools"]), 4)
+        self.assertEqual(len(lines[1]["result"]["tools"]), 5)
 
 
 if __name__ == "__main__":
