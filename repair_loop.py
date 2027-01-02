@@ -39,7 +39,9 @@ def diagnose(project: Path) -> list[dict]:
         return problems
     try:
         cfg = json.loads(cfg_path.read_text())
-    except json.JSONDecodeError as exc:
+        if not isinstance(cfg, dict):
+            raise ValueError("config.json must be a JSON object")
+    except (json.JSONDecodeError, ValueError) as exc:
         problems.append({"code": "invalid_config_json",
                          "detail": str(exc),
                          "fix": ("write_config",
@@ -47,11 +49,13 @@ def diagnose(project: Path) -> list[dict]:
                                              "database_url_ref":
                                                  "DATABASE_URL"}})})
         return problems
-    if not isinstance(cfg.get("port"), int):
+    if not isinstance(cfg.get("port"), int) \
+            or isinstance(cfg.get("port"), bool) \
+            or not 1 <= cfg.get("port", 0) <= 65535:
         problems.append({"code": "port_not_int",
                          "detail": f"port={cfg.get('port')!r} is not an int",
                          "fix": ("write_config",
-                                 {"config": {**cfg, "port": 8080}})})
+                                 {"config": {k: v for k, v in cfg.items() if k != "database_url"} | {"port": 8080}})})
     if "database_url" in cfg:
         # A raw connection string in config is a secret in the repo.
         problems.append({"code": "secret_value_in_config",
@@ -61,7 +65,8 @@ def diagnose(project: Path) -> list[dict]:
                                  {"remove": "database_url",
                                   "ref_name": "database_url_ref",
                                   "ref": "DATABASE_URL"})})
-    if "database_url_ref" not in cfg and "database_url" not in cfg:
+    if not isinstance(cfg.get("database_url_ref"), str) \
+            and "database_url" not in cfg:
         problems.append({"code": "missing_database_ref",
                          "detail": "no database_url_ref configured",
                          "fix": ("set_env_ref",
