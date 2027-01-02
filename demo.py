@@ -27,8 +27,9 @@ MANIFEST = json.loads(
 
 def main() -> int:
     approved = "--approved" in sys.argv
-    print("== hackmas-configurador v5: handoff manifest + "
-          "production tests, LLM brain, deterministic tools ==")
+    print("== hackmas-configurador: coding agent builds it; "
+          "this agent creates/configures via management APIs, "
+          "deploys, proves it online ==", flush=True)
     manifest = validate_manifest(MANIFEST, approved=approved)
     print(f"manifest valid: {manifest['project']['name']}, "
           f"services={[s['name'] for s in manifest['services']]}, "
@@ -55,7 +56,8 @@ def main() -> int:
         audit.record("approval", {"scope": "demo agent run",
                                   "by": "human"})
     result = run_agent(manifest=manifest, approved=approved,
-                       audit=audit)
+                       audit=audit, max_steps=8,
+                       log=lambda m: print(m, flush=True))
     print("\n== agent summary ==")
     print(result["summary"])
     print("steps:", result["steps"], "| manifest_used:",
