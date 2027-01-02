@@ -14,13 +14,6 @@ enters the Sprite or the LLM.
 · Built for [Fly.io Hack-mas](https://fly.io/hackmas/)
 (Dec 26, 2026 – Jan 1, 2027)
 
-> **Resumo (PT-BR):** agente pessoal num Sprite da Fly.io que recebe
-> o manifesto do agente de código que construiu teu projeto,
-> configura e faz deploy, roda testes de produção na URL pública e
-> só entrega "verificado online" quando passa. Nenhum segredo entra
-> no Sprite nem no LLM: as credenciais ficam nos connectors, fora
-> da máquina, e um motor de política em código autoriza cada efeito.
-
 ---
 
 ## The problem
@@ -136,28 +129,20 @@ choose one and connect it, nothing to download or install. Full
 researched list, grouped by category:
 [`docs/connectors.md`](docs/connectors.md).
 
-- **GitHub** (`type=github`) — ready-made connector, OAuth, no key to copy: click
-  **Authorize** on GitHub's screen. Already connected here; real
-  reads work today.
-- **Google Gemini** — ready-made connector, and the brain, so it
-  is required. Create a free key at
-  [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-  and paste it on the Fly connector screen. Shortcut:
-  `https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador`
-  (`type=gemini` just pre-selects Gemini in the list;
-  `sprite=...` targets this Sprite).
-- **Fly.io, Supabase** — ready-made connectors (`type=fly`,
-  `type=supabase`). Supabase asks for Project URL + secret key on
-  the Fly screen; that key bypasses RLS and reaches the database
+- **GitHub** — no key. Pick GitHub, click **Authorize** on
+  GitHub's screen. Already connected here.
+- **Google Gemini** — required, it is the brain. Free key at
+  [aistudio.google.com/apikey](https://aistudio.google.com/apikey);
+  paste it on the Fly screen.
+  [Connect Gemini](https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador)
+- **Fly.io · Supabase · Stripe · Sentry · Resend · Cloudflare** —
+  ready-made connectors. Pick from the list, paste that
+  service's key/token on the Fly screen. Stripe: test key first.
+  Supabase: Project URL + secret key; it reaches the database
   only, it does not create projects.
-- **Stripe · Sentry · Resend · Cloudflare** — also ready-made
-  connectors (`type=stripe`, `type=sentry`, `type=resend`,
-  `type=cloudflare`): pick from the list, paste that service's
-  key/token on the Fly screen. Stripe: test key first.
 - **Railway · Inngest** — not in the ready-made list (checked
-  2027-01-02), so these go through `type=custom_api`: base URL +
-  token pasted on the Fly screen. `custom_mcp` covers MCP servers
-  the same way.
+  2027-01-02). Pick **Custom API** in the list, enter base URL +
+  token. **Custom MCP** covers MCP servers the same way.
 
 Until an account is connected, the agent plans that service but
 cannot configure it, and reports those steps as
