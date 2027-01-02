@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import time
 import shutil
 import subprocess
 import urllib.error
@@ -76,7 +78,11 @@ connected/allowed, say the exact one human step from
 management_status and continue with what you can do.
 
 Loop: observe tool results, decide ONE next tool call, repeat until
-the goal is met (healthy / verified online / plan delivered) or you are blocked.
+the goal is met. Budget your steps: management_status once, at most
+ONE provision attempt per service (if it returns
+planned_not_executed/error, note it and move on -- never retry the
+same service), then deploy_and_verify with the manifest tests.
+Verified online = finish immediately.
 If a handoff manifest from the coding agent is in history, trust it
 over guessing: do NOT call detect_stack, plan from the manifest's
 services/env/limits, and after deploying run its declared
@@ -97,6 +103,42 @@ or, when finished:
 
 class MissingLLMError(RuntimeError):
     """No LLM configured: the agent refuses instead of faking it."""
+
+
+class GeminiQuotaError(RuntimeError):
+    """Quota/overload after retries and model fallbacks. Clean
+    message, never a raw traceback for the human."""
+
+
+# If the configured model is quota-limited (429) or overloaded
+# (503), try these free-tier models before giving up. Override
+# with GEMINI_FALLBACK_MODELS=model-a,model-b (empty = no fallback).
+DEFAULT_FALLBACK_MODELS = ("gemini-3.1-flash-lite",)
+
+
+def fallback_models(primary: str) -> list[str]:
+    raw = os.environ.get("GEMINI_FALLBACK_MODELS")
+    models = ([m.strip() for m in raw.split(",") if m.strip()]
+              if raw is not None else list(DEFAULT_FALLBACK_MODELS))
+    return [m for m in models if m != primary]
+
+
+def retry_delay(exc, attempt: int) -> float:
+    """Seconds to wait before retrying a 429/503: honor the
+    server's Retry-After header / retryDelay body hint, else
+    exponential backoff 3s, 6s, 12s, 24s (capped at 60s)."""
+    headers = getattr(exc, "headers", None) or {}
+    hint = headers.get("Retry-After") if hasattr(headers, "get") else None
+    if hint:
+        try:
+            return min(60.0, max(1.0, float(hint)))
+        except (TypeError, ValueError):
+            pass
+    body = getattr(exc, "_body_text", "") or ""
+    m = re.search(r'"retryDelay"\s*:\s*"([0-9.]+)s"', body)
+    if m:
+        return min(60.0, max(1.0, float(m.group(1))))
+    return min(60.0, 3.0 * (2 ** attempt))
 
 
 def gemini_gateway() -> str | None:
@@ -159,39 +201,102 @@ class GeminiBrain:
 
     def _generate(self, prompt: str) -> str:
         if self.gateway:
-            # Upstream: generativelanguage.googleapis.com. The gateway
-            # attaches x-goog-api-key; this code sends no credential.
-            url = (f"{self.gateway}/v1beta/models/{self.model}"
+            return self._generate_gateway(prompt)
+        last = None
+        for attempt in range(4):
+            try:
+                resp = self.client.models.generate_content(
+                    model=self.model, contents=prompt)
+                return resp.text or ""
+            except Exception as exc:  # SDK quota/overload
+                last = exc
+                code = getattr(exc, "code", None) or \
+                    getattr(exc, "status_code", None)
+                if code not in (429, 503) or attempt == 3:
+                    break
+                wait = retry_delay(exc, attempt)
+                print(f"[gemini] quota/overload (HTTP {code}) on "
+                      f"{self.model}; retrying in {wait:.0f}s "
+                      f"(attempt {attempt + 2}/4)", flush=True)
+                time.sleep(wait)
+        raise GeminiQuotaError(
+            f"Gemini quota/overload on {self.model} after retries. "
+            "Wait a minute and run again, or set GEMINI_MODEL / "
+            "model in configurator.toml to another model.") from last
+
+    def _generate_gateway(self, prompt: str) -> str:
+        # Upstream: generativelanguage.googleapis.com. The gateway
+        # attaches x-goog-api-key; this code sends no credential.
+        models = [self.model] + fallback_models(self.model)
+        last_code = None
+        for model in models:
+            url = (f"{self.gateway}/v1beta/models/{model}"
                    ":generateContent")
             body = json.dumps({
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {
                     "responseMimeType": "application/json"}}).encode()
-            req = urllib.request.Request(
-                url, data=body, method="POST",
-                headers={"Content-Type": "application/json",
-                         "User-Agent": "hackmas-configurador"})
-            data = None
-            for attempt in range(3):
+            for attempt in range(4):
+                req = urllib.request.Request(
+                    url, data=body, method="POST",
+                    headers={"Content-Type": "application/json",
+                             "User-Agent": "hackmas-configurador"})
                 try:
                     with urllib.request.urlopen(
                             req, timeout=60) as resp:
                         data = json.loads(resp.read().decode())
-                    break
+                    if model != self.model:
+                        print(f"[gemini] {self.model} quota-limited; "
+                              f"answered by fallback {model}",
+                              flush=True)
+                        self.model = model
+                    candidates = data.get("candidates") or []
+                    parts = ((candidates[0].get("content") or {})
+                             .get("parts") or []) if candidates else []
+                    text = "".join(p.get("text", "") for p in parts)
+                    if text:
+                        return text
+                    raise GeminiQuotaError(
+                        f"Gemini returned no text on {model}; "
+                        "run again or change GEMINI_MODEL.")
                 except urllib.error.HTTPError as exc:
-                    if exc.code not in (429, 503) or attempt == 2:
-                        raise RuntimeError(
-                            f"Gemini HTTP {exc.code}: quota/"
-                            "overload on this model; connect a "
-                            "key with quota or set GEMINI_MODEL / "
-                            "model in configurator.toml") \
-                            from exc
-                    import time as _t; _t.sleep(2 * (attempt + 1))
-            parts = (data["candidates"][0]["content"]["parts"])
-            return "".join(p.get("text", "") for p in parts)
-        resp = self.client.models.generate_content(model=self.model,
-                                                   contents=prompt)
-        return resp.text or ""
+                    last_code = exc.code
+                    try:
+                        exc._body_text = exc.read().decode(
+                            "utf-8", "replace")
+                    except Exception:
+                        exc._body_text = ""
+                    if exc.code not in (429, 503):
+                        raise GeminiQuotaError(
+                            f"Gemini HTTP {exc.code} on {model}. "
+                            "Check the connected key/model "
+                            "(GEMINI_MODEL / configurator.toml), "
+                            "then run again.") from None
+                    if attempt == 3:
+                        break
+                    wait = retry_delay(exc, attempt)
+                    print(f"[gemini] quota/overload (HTTP "
+                          f"{exc.code}) on {model}; retrying in "
+                          f"{wait:.0f}s (attempt {attempt + 2}/4)",
+                          flush=True)
+                    time.sleep(wait)
+                except (urllib.error.URLError, TimeoutError) as exc:
+                    last_code = "network"
+                    if attempt == 3:
+                        break
+                    wait = retry_delay(exc, attempt)
+                    print(f"[gemini] network error on {model}; "
+                          f"retrying in {wait:.0f}s "
+                          f"(attempt {attempt + 2}/4)", flush=True)
+                    time.sleep(wait)
+            if model != models[-1]:
+                print(f"[gemini] {model} still quota-limited; "
+                      "trying fallback model", flush=True)
+        raise GeminiQuotaError(
+            f"Gemini quota/overload (HTTP {last_code}) on "
+            f"{', '.join(models)} after retries. Wait a minute "
+            "and run again, or set GEMINI_MODEL / model in "
+            "configurator.toml to a model with quota.")
 
     def decide(self, goal: str, history: list[dict]) -> dict:
         tools_desc = {name: {"description": t["description"],
@@ -264,6 +369,7 @@ def run_agent(goal: str = "", project_dir: str = "sample_project",
         max_steps = max(1, min(50, int(max_steps)))
     except (TypeError, ValueError):
         max_steps = 12
+    provision_attempted: set = set()
     for step_no in range(1, max_steps + 1):
         decision = brain.decide(goal, history)
         if not isinstance(decision, dict):
@@ -290,6 +396,13 @@ def run_agent(goal: str = "", project_dir: str = "sample_project",
         if malformed_args:
             observation = {"error": "tool args must be an object; "
                                     "tool not executed"}
+        elif name == "provision" and str(
+                args.get("service", "")) in provision_attempted:
+            observation = {"skipped": True,
+                           "reason": "already attempted this "
+                                     "service once; move on to "
+                                     "deploy_and_verify with the "
+                                     "manifest production tests"}
         elif normalized is not None and name == "detect_stack":
             observation = {"skipped": True,
                            "reason": "manifest supplied by the "
@@ -299,6 +412,9 @@ def run_agent(goal: str = "", project_dir: str = "sample_project",
             observation = {"error": f"unknown tool {name!r}; "
                                     f"available: {sorted(TOOLS)}"}
         else:
+            if name == "provision":
+                provision_attempted.add(
+                    str(args.get("service", "")))
             try:
                 observation = TOOLS[name]["fn"](args)
             except Exception as exc:  # tool errors go back to the LLM
@@ -309,6 +425,19 @@ def run_agent(goal: str = "", project_dir: str = "sample_project",
                         "result": observation})
         log(f"[tool] {name} -> "
             f"{json.dumps(observation, default=str)[:300]}")
+        # Verified online is the finish line: stop here instead
+        # of letting the LLM redeploy until the step ceiling.
+        if isinstance(observation, dict) and \
+                observation.get("status") == "verified_online":
+            summary = ("Verified online: " +
+                       str(observation.get("public_url", "")) +
+                       " -- production tests passed. Services "
+                       "reported planned_not_executed in history "
+                       "still need their connector connected.")
+            log(f"[agent] done: {summary}")
+            return {"status": "done", "summary": summary,
+                    "steps": step_no, "history": history,
+                    "manifest_used": normalized is not None}
     return {"status": "step_ceiling_reached", "steps": max_steps,
             "summary": "LLM did not finish within the step ceiling.",
             "history": history,
