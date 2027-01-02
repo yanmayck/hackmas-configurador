@@ -10,7 +10,7 @@ enters the Sprite or the LLM.
 
 ![From built to verified online](docs/assets/flow.png)
 
-**Live demo:** https://hackmas-configurador-bht6o.sprites.app/health
+**Live demo (example deployment):** https://hackmas-configurador-bht6o.sprites.app/health
 · Built for [Fly.io Hack-mas](https://fly.io/hackmas/)
 (Dec 26, 2026 – Jan 1, 2027)
 
@@ -50,8 +50,16 @@ responds. This agent takes it from there:
    effects, destructive never automatic, secret-reading denied with
    an explanation of the legitimate path. The LLM cannot invent
    your approval.
-3. **Tools execute.** Deterministic hands: repair loop, deploy, env
-   rotation, GitHub through its connector, production-test runner.
+3. **Management APIs create and configure.** This is the core:
+   the agent uses the APIs that *create* things, not the APIs that
+   merely *use* an already-created resource. Supabase Management
+   API creates the project and returns its keys; Fly Machines
+   creates the app and takes secrets; Stripe creates
+   product/price/webhook. A connector that only reaches an
+   existing database cannot put a project online, so it is not
+   what this agent connects to. Keys fetched by API are injected
+   into the deploy **by reference** — the human never copies a
+   variable by hand, and values are never printed or logged.
 4. **Production tests decide.** Deploy → run the declared tests on
    the public URL → red goes back to the brain to diagnose, fix,
    redeploy, retest → only green is delivered as verified online.
@@ -134,7 +142,7 @@ researched list, grouped by category:
 - **Google Gemini** — required, it is the brain. Free key at
   [aistudio.google.com/apikey](https://aistudio.google.com/apikey);
   paste it on the Fly screen.
-  [Connect Gemini](https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador)
+  [Connect Gemini](https://fly.io/dashboard/<your-org>/sprites/connectors/new?type=gemini&sprite=<your-sprite>)
 - **Fly.io Machines API** — **Add connector** → Fly.io Machines
   API → choose scope (**read-only**, or **read/write** for
   deploy) → **Generate token** → name/description, base URL
@@ -143,19 +151,25 @@ researched list, grouped by category:
   **Test connection** → **Access configuration**: allow the
   Sprite. Full steps:
   [`docs/connecting-accounts.md`](docs/connecting-accounts.md).
-- **Supabase · Stripe · Sentry · Resend · Cloudflare** —
-  ready-made connectors. Pick from the list, paste that
-  service's key/token on the Fly screen. Stripe: test key first.
-  Supabase: Project URL + secret key; it reaches the database
-  only, it does not create projects.
-- **Railway · Inngest** — not in the ready-made list (checked
-  2027-01-02). Pick **Custom API** in the list, enter base URL +
-  token. **Custom MCP** covers MCP servers the same way.
+- **Supabase** — **Custom API** to the **Management API**
+  (base URL `https://api.supabase.com`), token from
+  supabase.com/dashboard → account → Access Tokens. Do not use
+  the ready-made Supabase Database connector for this: it only
+  reaches an existing project's database and cannot create
+  projects. With the Management API the agent creates the
+  project, fetches its keys by API and injects them by
+  reference.
+- **Stripe · Sentry · Resend · Cloudflare · Vercel · Neon ·
+  Upstash** — ready-made connectors for their management APIs.
+  Pick from the list, paste that service's key/token on the Fly
+  screen. Stripe: test key first.
+- **Railway** — Custom API to its Public API, token from Account
+  Settings → Tokens. **Inngest** has no management API to create
+  apps; the human creates the app once and connects its keys.
 
 Until an account is connected, the agent plans that service but
 cannot configure it, and reports those steps as
-`planned_not_executed`. On **Access configuration**, allow the
-`hackmas-configurador` Sprite (**Allow all sprites**, the
+`planned_not_executed`. On **Access configuration**, allow your Sprite (**Allow all sprites**, the
 `hackmas-` prefix, or only that Sprite); without access, a
 connected connector still cannot be used by the agent.
 Click-by-click per account:
@@ -166,7 +180,7 @@ Click-by-click per account:
 In the Sprite terminal:
 
 ```bash
-cd /home/sprite/hackmas-configurador
+cd /home/sprite/<your-sprite>
 python3 demo.py --approved
 ```
 
@@ -178,15 +192,13 @@ Then check
 connector the demo stops and prints the connection steps: an AI
 agent without AI makes no sense, so it refuses instead of faking.
 
-### 3. Call it from your agents
+### 3. Call it from your coding agent
 
-- **MCP** — `python3 mcp_server.py`; your coding agent calls
-  `configurator_agent` with `{"manifest": {...}, "approved":
-  false}`. Set `approved` only when the human really approved
-  paid/visible effects.
-- **A2A** — `python3 a2a_server.py 8765`; the other agent reads
-  the Agent Card at `/.well-known/agent-card.json` and sends a
-  task with the manifest attached.
+Antigravity, Claude Code and Codex are all documented with
+copy-paste MCP config, skill install paths and the A2A
+alternative: [`docs/coding-agents.md`](docs/coding-agents.md).
+Set `approved` only when the human really approved paid/visible
+effects.
 
 ## How it was built
 
@@ -231,16 +243,22 @@ Coding Agents as Task Compilers
 
 ## Honest scope
 
-| Real today | Planned, reported as `planned_not_executed` |
+| Real today | Needs your one-time connection first |
 |---|---|
-| Gemini brain loop via connector gateway | Railway / Fly Machine app creation |
-| Policy engine + audit log | Stripe product/price/webhook (test mode) |
-| GitHub + Fly Machines API reads via connector (HTTP 200) | Inngest · Sentry · Resend setup |
-| Self-repair loop to HTTP 200 | Cloudflare DNS · Supabase provisioning |
-| Real deploy + env rotation, public URL | Each needs your login/connector first |
+| Gemini brain loop via connector gateway | Supabase Management API (Custom API + access token) |
+| Management-API executors: Supabase, Fly Machines, Stripe, Cloudflare, Sentry, Resend, Vercel, Neon, Upstash, Railway — create/configure, keys by reference | Fly Machines connector allowed for this Sprite (Access configuration) |
+| Policy engine + audit log | Stripe/Sentry/Resend/Cloudflare/Vercel/Neon/Upstash connectors |
+| GitHub reads via connector (HTTP 200) | Inngest app+keys (no management API exists) |
+| Self-repair loop to HTTP 200 | |
+| Real deploy + env rotation, public URL | |
 | Production tests on the public URL, 3/3 | |
 | MCP + A2A exposing the agent | |
-| 1,870 tests incl. 1,809 adversarial cases | |
+| 2,000+ tests incl. adversarial mass cases | |
+
+Executors are proven against mock management APIs and run for
+real the moment their connector is connected and allowed;
+until then each step returns `planned_not_executed` naming the
+exact connection that unlocks it.
 
 A demo that fakes a deploy is worthless. What is not executed is
 named, with the login that would unlock it.
@@ -249,6 +267,8 @@ named, with the login that would unlock it.
 
 - [`docs/connecting-accounts.md`](docs/connecting-accounts.md) —
   connect every account, step by step
+- [`docs/coding-agents.md`](docs/coding-agents.md) —
+  Antigravity, Claude Code and Codex: MCP config + skill + A2A
 - [`docs/connectors.md`](docs/connectors.md) — the 149 ready-made
   Sprites connectors, researched 2027-01-02, by category
 - [`docs/architecture.md`](docs/architecture.md) — brain, tools,
@@ -264,5 +284,5 @@ named, with the login that would unlock it.
 
 ---
 
-*Built by Yan Mayck for Fly.io Hack-mas. Leave it running; approve
+*Built for Fly.io Hack-mas. Leave it running; approve
 the plan once; get back a URL that proved it works.*
