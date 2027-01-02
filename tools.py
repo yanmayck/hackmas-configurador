@@ -18,48 +18,187 @@ from pathlib import Path
 from configurator import apply_plan, evaluate, format_plan
 from manifest import validate_manifest
 from policy import AuditLog, Step, verdict_to_dict
+from plugins import load_plugins, propose_plugin, run_plugin_effect
 from prod_tests import run_production_tests
 from repair_loop import repair_loop
 
+# Per-service login truth. The agent NEVER creates an account in
+# the user's name and NEVER logs in with their password: the human
+# logs in once on the official screen and connects the service
+# (Sprites connector / OAuth / API key pasted on that screen, never
+# in chat or code); only then can the agent act, through the
+# gateway, inside policy. Without that connection the agent can
+# plan and explain, but cannot configure the user's account.
+_CONN = "https://fly.io/dashboard/<your-org>/sprites/connectors/new"
 CATALOG: dict[str, dict] = {
-    "github": {"purpose": "source repo the user connects first",
-               "needs_user_login": "GitHub connector (Sprites) or OAuth",
-               "env": [], "executor": "real read-only via connector"},
-    "railway": {"purpose": "app hosting + managed Postgres",
-                "needs_user_login": "Railway account + token connector",
-                "env": ["DATABASE_URL", "PORT"],
-                "executor": "planned (needs user connector)"},
-    "fly": {"purpose": "app hosting on Fly.io Machines/Sprites",
-            "needs_user_login": "Fly.io account (this Sprite's org)",
-            "env": ["DATABASE_URL", "PORT"],
-            "executor": "planned (needs user approval + executor)"},
-    "stripe": {"purpose": "checkout/payments, test mode first",
-               "needs_user_login": "Stripe account; test keys via connector",
-               "env": ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
-               "executor": "planned (test-mode effects allowlisted)"},
-    "inngest": {"purpose": "event-driven jobs instead of running Redis",
-                "needs_user_login": "Inngest account; keys via connector",
-                "env": ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"],
-                "executor": "planned (needs user connector)"},
-    "sentry": {"purpose": "error tracking / observability",
-               "needs_user_login": "Sentry account + org/project DSN",
-               "env": ["SENTRY_DSN"],
-               "executor": "planned (needs user connector)"},
-    "resend": {"purpose": "transactional email",
-               "needs_user_login": "Resend account + verified domain",
-               "env": ["RESEND_API_KEY"],
-               "executor": "planned (needs user connector)"},
-    "cloudflare": {"purpose": "domain DNS + firewall/WAF",
-                   "needs_user_login": "Cloudflare account + token connector",
-                   "env": [], "executor": "planned (needs user connector)"},
-    "supabase": {"purpose": "Postgres + auth/storage",
-                 "needs_user_login": "Supabase project; key in connector",
-                 "env": ["SUPABASE_URL", "SUPABASE_SECRET_KEY"],
-                 "executor": "planned (connector reaches DB only)"},
-    "sprite": {"purpose": "deploy repaired app as supervised service",
-               "needs_user_login": "this Sprite (already authorized)",
-               "env": ["DEMO_API_KEY", "PORT"],
-               "executor": "real (deploy.py, policy-gated)"},
+    "github": {
+        "purpose": "source repo the user connects first",
+        "needs_user_login": "GitHub connector (Sprites) or OAuth",
+        "login_method": "Sprites connector, OAuth: human opens the "
+                        "setup URL, signs in to GitHub, authorizes; "
+                        "key/token stays outside the Sprite",
+        "setup_url": _CONN + "?type=github&sprite=<sprite-name>",
+        "docs_url": "https://docs.github.com/en/rest",
+        "where_to_get_it": "no key to copy: OAuth consent screen",
+        "can_without_login": "plan; read public info",
+        "cannot_without_login": "read/write the user's repos",
+        "env": [], "executor": "real read-only via connector",
+        "executor_status": "real"},
+    "gemini": {
+        "purpose": "the agent's brain (LLM)",
+        "needs_user_login": "Google Gemini connector (Sprites)",
+        "login_method": "Sprites connector: human gets a free key "
+                        "at aistudio.google.com/apikey and pastes it "
+                        "ONLY on the official Fly setup screen; key "
+                        "stays outside the Sprite",
+        "setup_url": _CONN + "?type=gemini&sprite=<sprite-name>",
+        "docs_url": "https://ai.google.dev/gemini-api/docs",
+        "where_to_get_it": "aistudio.google.com/apikey (free tier)",
+        "can_without_login": "nothing: agent refuses to run "
+                             "instead of faking intelligence",
+        "cannot_without_login": "think/decide at all",
+        "env": ["GEMINI_API_KEY"],
+        "executor": "real via connector gateway once connected "
+                    "(fallback: GEMINI_API_KEY env + google-genai)",
+        "executor_status": "real_once_connected"},
+    "railway": {
+        "purpose": "app hosting + managed Postgres",
+        "needs_user_login": "Railway account + token connector",
+        "login_method": "human creates/logs into Railway, creates "
+                        "an API token in Account Settings > Tokens, "
+                        "connects it as a Sprites custom connector",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "docs_url": "https://docs.railway.com/reference/public-api",
+        "where_to_get_it": "railway.com > Account Settings > Tokens",
+        "can_without_login": "plan effects and env names",
+        "cannot_without_login": "create project/deploy/set env",
+        "env": ["DATABASE_URL", "PORT"],
+        "executor": "planned (needs user connector)",
+        "executor_status": "planned"},
+    "fly": {
+        "purpose": "app hosting on Fly.io Machines/Sprites",
+        "needs_user_login": "Fly.io account (this Sprite's org)",
+        "login_method": "human already owns the Fly org running "
+                        "this Sprite; Fly Machines connector is a "
+                        "dashboard click by the human",
+        "setup_url": _CONN + "?type=fly&sprite=<sprite-name>",
+        "docs_url": "https://fly.io/docs/machines/api/",
+        "where_to_get_it": "no key copy: connector consent in the "
+                           "Fly dashboard",
+        "can_without_login": "deploy as supervised Sprite service "
+                             "(already authorized, real)",
+        "cannot_without_login": "create separate Fly Machines/apps "
+                                "until the Fly connector is connected",
+        "env": ["DATABASE_URL", "PORT"],
+        "executor": "planned for Machines (needs connector); "
+                    "Sprite-service deploy is real (see sprite)",
+        "executor_status": "planned"},
+    "stripe": {
+        "purpose": "checkout/payments, test mode first",
+        "needs_user_login": "Stripe account; test keys via connector",
+        "login_method": "human logs into Stripe, copies the TEST "
+                        "secret key from Developers > API keys and "
+                        "connects it on the official screen; live "
+                        "keys/KYB are the human's, never the agent's",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "docs_url": "https://docs.stripe.com/api",
+        "where_to_get_it": "dashboard.stripe.com > Developers > "
+                           "API keys (test mode)",
+        "can_without_login": "plan product/price/webhook effects",
+        "cannot_without_login": "create anything in Stripe",
+        "env": ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
+        "executor": "planned (test-mode effects allowlisted)",
+        "executor_status": "planned"},
+    "inngest": {
+        "purpose": "event-driven jobs instead of running Redis",
+        "needs_user_login": "Inngest account; keys via connector",
+        "login_method": "human logs into Inngest, gets event/signing "
+                        "keys from the app's Manage page, connects "
+                        "them on the official screen",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "docs_url": "https://www.inngest.com/docs",
+        "where_to_get_it": "app.inngest.com > app > Manage > keys",
+        "can_without_login": "plan app/env effects",
+        "cannot_without_login": "create app or set keys",
+        "env": ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"],
+        "executor": "planned (needs user connector)",
+        "executor_status": "planned"},
+    "sentry": {
+        "purpose": "error tracking / observability",
+        "needs_user_login": "Sentry account + org/project DSN",
+        "login_method": "human logs into Sentry, creates org/"
+                        "project, copies DSN + auth token from "
+                        "Settings, connects on the official screen",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "docs_url": "https://docs.sentry.io/api/",
+        "where_to_get_it": "sentry.io > Settings > Auth Tokens; "
+                           "DSN in project Settings > Client Keys",
+        "can_without_login": "plan project/env effects",
+        "cannot_without_login": "create project or set DSN",
+        "env": ["SENTRY_DSN"],
+        "executor": "planned (needs user connector)",
+        "executor_status": "planned"},
+    "resend": {
+        "purpose": "transactional email",
+        "needs_user_login": "Resend account + verified domain",
+        "login_method": "human logs into Resend, verifies their "
+                        "domain (DNS records only they can add), "
+                        "creates an API key, connects it officially",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "docs_url": "https://resend.com/docs/api-reference",
+        "where_to_get_it": "resend.com > API Keys",
+        "can_without_login": "plan domain/env effects",
+        "cannot_without_login": "verify domain or send email",
+        "env": ["RESEND_API_KEY"],
+        "executor": "planned (needs user connector)",
+        "executor_status": "planned"},
+    "cloudflare": {
+        "purpose": "domain DNS + firewall/WAF",
+        "needs_user_login": "Cloudflare account + token connector",
+        "login_method": "human logs into Cloudflare, creates a "
+                        "scoped API token (My Profile > API Tokens, "
+                        "DNS edit for their zone only), connects it "
+                        "as a custom connector; buying a domain is "
+                        "always the human's",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "docs_url": "https://developers.cloudflare.com/api/",
+        "where_to_get_it": "dash.cloudflare.com > My Profile > "
+                           "API Tokens",
+        "can_without_login": "plan DNS records",
+        "cannot_without_login": "change DNS/firewall",
+        "env": [], "executor": "planned (needs user connector)",
+        "executor_status": "planned"},
+    "supabase": {
+        "purpose": "Postgres + auth/storage",
+        "needs_user_login": "Supabase project; key in connector",
+        "login_method": "human logs into Supabase, opens their "
+                        "project, copies Project URL + secret key "
+                        "from Settings > API Keys and pastes them "
+                        "ONLY on the Fly connector screen (that key "
+                        "bypasses RLS: database REST only, it does "
+                        "not create projects)",
+        "setup_url": _CONN + "?type=supabase&sprite=<sprite-name>",
+        "docs_url": "https://supabase.com/docs",
+        "where_to_get_it": "supabase.com/dashboard > project > "
+                           "Settings > API Keys",
+        "can_without_login": "plan connection check/migration",
+        "cannot_without_login": "touch the database",
+        "env": ["SUPABASE_URL", "SUPABASE_SECRET_KEY"],
+        "executor": "planned (connector reaches DB only)",
+        "executor_status": "planned"},
+    "sprite": {
+        "purpose": "deploy repaired app as supervised service",
+        "needs_user_login": "this Sprite (already authorized)",
+        "login_method": "already running here; no extra login",
+        "setup_url": "",
+        "docs_url": "https://docs.sprites.dev",
+        "where_to_get_it": "n/a",
+        "can_without_login": "deploy + env config/rotation + "
+                             "public health (real, policy-gated)",
+        "cannot_without_login": "n/a",
+        "env": ["DEMO_API_KEY", "PORT"],
+        "executor": "real (deploy.py, policy-gated)",
+        "executor_status": "real"},
 }
 
 _SIGNALS: list[tuple[str, str]] = [
@@ -291,6 +430,48 @@ def tool_deploy_and_verify(project_dir: str = "sample_project_work",
                           "deliver as online")}
 
 
+def tool_research_service(service: str) -> dict:
+    """TOOL: how to log in / connect a service, from the catalog's
+    official docs. Unknown service -> gap recorded + plugin draft
+    proposal path. This runtime has no web-search tool, so nothing
+    is invented: unknown means update task, not a fake API."""
+    key = str(service).lower()
+    if key in CATALOG:
+        return {"service": key, "known": True, **CATALOG[key]}
+    return {"service": key, "known": False,
+            "note": "not in catalog and no web-search tool in this "
+                    "runtime; call propose_plugin with the "
+                    "official docs URL, or file the update task",
+            "next_step": "propose_plugin(service, purpose, "
+                         "docs_url=<official https docs>)"}
+
+
+def tool_propose_plugin(args: dict) -> dict:
+    """TOOL: draft a plugin for a new service (self-improvement
+    with a brake: draft never executes, human approves)."""
+    return propose_plugin(
+        str(args.get("service", "")), str(args.get("purpose", "")),
+        str(args.get("docs_url", "")),
+        str(args.get("login_method", "")),
+        list(args.get("effects") or []) or None,
+        list(args.get("env_names") or []) or None)
+
+
+def tool_list_plugins() -> dict:
+    """TOOL: approved plugins (executable) vs drafts (never run)."""
+    return load_plugins()
+
+
+def tool_run_plugin_effect(args: dict) -> dict:
+    """TOOL: run one declared effect of an APPROVED plugin.
+    Drafts are denied here too; approval of plugins is a human
+    action and is deliberately not a tool."""
+    return run_plugin_effect(dict(args.get("plugin") or {}),
+                             str(args.get("action", "")),
+                             approved=bool(args.get("approved")))
+
+
+
 def tool_status() -> dict:
     import os
     from policy import ALLOWLIST
@@ -376,6 +557,37 @@ TOOLS: dict[str, dict] = {
                        "verified_online. Needs human approval.",
         "args": {"project_dir": "string", "approved": "bool",
                  "tests": "list[test] from the manifest"}},
+    "research_service": {
+        "fn": lambda a: tool_research_service(
+            str(a.get("service", ""))),
+        "description": "How the human logs in/connects a service "
+                       "(official docs/setup URLs, executor "
+                       "reality). Unknown service = gap + plugin "
+                       "proposal path, never an invented API.",
+        "args": {"service": "string"}},
+    "propose_plugin": {
+        "fn": lambda a: tool_propose_plugin(a),
+        "description": "Draft a declarative plugin for a service "
+                       "not in the catalog. Draft NEVER executes; "
+                       "human approval + green tests promote it. "
+                       "No official docs URL = update task only.",
+        "args": {"service": "string", "purpose": "string",
+                 "docs_url": "official https docs URL",
+                 "login_method": "string",
+                 "effects": "list[{action,kind,description}]",
+                 "env_names": "list[string]"}},
+    "list_plugins": {
+        "fn": lambda a: tool_list_plugins(),
+        "description": "Approved plugins vs drafts (drafts are "
+                       "never executable).",
+        "args": {}},
+    "run_plugin_effect": {
+        "fn": lambda a: tool_run_plugin_effect(a),
+        "description": "Run one declared effect of an approved "
+                       "plugin; drafts/undeclared denied, write "
+                       "effects need human approval.",
+        "args": {"plugin": "approved plugin manifest object",
+                 "action": "string", "approved": "bool"}},
     "status": {
         "fn": lambda a: tool_status(),
         "description": "Allowlist + whether LLM key is configured "
