@@ -68,16 +68,24 @@ CATALOG: dict[str, dict] = {
         "login_method": "no ready-made Railway connector in "
                         "the Fly list (checked 2027-01-02 via "
                         "sprite-env connectors list): human creates "
-                        "an API token in Account Settings > Tokens "
-                        "and connects it via custom_api",
+                        "an ACCOUNT token (or WORKSPACE token + "
+                        "workspaceId in the manifest; project "
+                        "tokens cannot create projects) in Account "
+                        "Settings > Tokens and connects it via "
+                        "custom_api, base "
+                        "https://backboard.railway.com",
         "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
         "docs_url": "https://docs.railway.com/reference/public-api",
         "where_to_get_it": "railway.com > Account Settings > Tokens",
         "can_without_login": "plan effects and env names",
         "cannot_without_login": "create project/deploy/set env",
         "env": ["DATABASE_URL", "PORT"],
-        "executor": "planned (needs user connector)",
-        "executor_status": "planned"},
+        "executor": "create_project/create_service/set_env_ref "
+                    "wired via GraphQL variables and "
+                    "mock-tested, planned_not_executed until "
+                    "connected; deploy not wired yet (honest "
+                    "planned, never faked)",
+        "executor_status": "real_once_connected"},
     "fly": {
         "purpose": "app hosting on Fly.io Machines/Sprites",
         "needs_user_login": "Fly.io account (this Sprite's org)",
@@ -103,9 +111,13 @@ CATALOG: dict[str, dict] = {
                                 "Sprite",
         "env": ["DATABASE_URL", "PORT"],
         "executor": "real read-only list_apps via Machines API "
-                    "connector once connected; create/deploy "
-                    "Machines planned_not_executed until built "
-                    "and proven; Sprite-service deploy is real",
+                    "connector once connected; create_app / "
+                    "create_machine / set_secrets_from_refs "
+                    "wired to the Machines API and mock-tested, "
+                    "planned_not_executed until the connector "
+                    "is connected+allowed (no URL reported "
+                    "without machine + IP); Sprite-service "
+                    "deploy is real",
         "executor_status": "real_once_connected"},
     "stripe": {
         "purpose": "checkout/payments, test mode first",
@@ -130,25 +142,37 @@ CATALOG: dict[str, dict] = {
         "needs_user_login": "Inngest account; keys via connector",
         "login_method": "no ready-made Inngest connector in "
                         "the Fly list (checked 2027-01-02 via "
-                        "sprite-env connectors list): human gets "
-                        "event/signing keys from the app Manage page "
-                        "and connects them via custom_api",
+                        "sprite-env connectors list) and no "
+                        "management API creates apps/keys: human "
+                        "creates app+environment once, gets "
+                        "event/signing keys from the Manage page "
+                        "and connects them via custom_api; the "
+                        "agent injects keys by reference and the "
+                        "deployed app syncs itself via its serve "
+                        "endpoint (partial management only)",
         "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
         "docs_url": "https://www.inngest.com/docs",
         "where_to_get_it": "app.inngest.com > app > Manage > keys",
-        "can_without_login": "plan app/env effects",
-        "cannot_without_login": "create app or set keys",
+        "can_without_login": "plan env injection + app sync",
+        "cannot_without_login": "create app/environment/key "
+                                "(no such management API)",
         "env": ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"],
-        "executor": "planned (needs user connector)",
+        "executor": "partial management only: env-by-reference + "
+                    "serve-endpoint sync; create app/key is "
+                    "planned_not_executed with the honest "
+                    "dashboard step, never faked",
         "executor_status": "planned"},
     "sentry": {
         "purpose": "error tracking / observability",
         "needs_user_login": "Sentry account + org/project DSN",
         "login_method": "ready-made Sprites connector (choose "
                         "Sentry in the dashboard list; nothing to "
-                        "download/install): human creates org/project, "
-                        "copies DSN + auth token from Settings, "
-                        "pastes them on the Fly connector screen",
+                        "download/install): human creates an auth "
+                        "token (Settings > Auth Tokens, scopes "
+                        "project:write + project:read), pastes it "
+                        "on the Fly connector screen; manifest "
+                        "names org_slug AND team_slug; agent "
+                        "creates the project and fetches the DSN",
         "setup_url": _CONN + "?type=sentry&sprite=<sprite-name>",
         "docs_url": "https://docs.sentry.io/api/",
         "where_to_get_it": "sentry.io > Settings > Auth Tokens; "
@@ -163,9 +187,12 @@ CATALOG: dict[str, dict] = {
         "needs_user_login": "Resend account + verified domain",
         "login_method": "ready-made Sprites connector (choose "
                         "Resend in the dashboard list; nothing to "
-                        "download/install): human verifies their "
-                        "domain (DNS records only they can add), "
-                        "creates an API key, connects it officially",
+                        "download/install): human creates a "
+                        "FULL_ACCESS API key (sending_access "
+                        "cannot manage domains/keys) and connects "
+                        "it officially; agent creates domain, "
+                        "triggers verification and mints a "
+                        "restricted sending_access key for the app",
         "setup_url": _CONN + "?type=resend&sprite=<sprite-name>",
         "docs_url": "https://resend.com/docs/api-reference",
         "where_to_get_it": "resend.com > API Keys",
@@ -204,7 +231,8 @@ CATALOG: dict[str, dict] = {
                         "supabase.com/dashboard > account > Access "
                         "Tokens, then Fly > Connectors > Add "
                         "connector > Custom API, base URL "
-                        "https://api.supabase.com, paste token on "
+                        "https://api.supabase.com/v1 (exact base, "
+                        "/v1 included), paste token on "
                         "that screen, Access configuration allow "
                         "this Sprite",
         "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
@@ -213,11 +241,17 @@ CATALOG: dict[str, dict] = {
                            "Access Tokens",
         "can_without_login": "plan project creation",
         "cannot_without_login": "create project or fetch keys",
-        "env": ["SUPABASE_URL", "SUPABASE_ANON_KEY",
+        "env": ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY",
+                "SUPABASE_SECRET_KEY", "SUPABASE_ANON_KEY",
                 "SUPABASE_SERVICE_ROLE_KEY", "DATABASE_URL"],
         "executor": "real via Management API once the Custom "
-                    "API connector is connected: creates project, "
-                    "fetches keys by API, injects by reference",
+                    "API connector is connected: creates project "
+                    "(organization_slug + region_selection), "
+                    "polls health to ACTIVE_HEALTHY, fetches/"
+                    "creates publishable/secret keys by API, "
+                    "applies schema+RLS migrations, injects by "
+                    "reference; mock-tested, executed only with "
+                    "resource + keys in vault",
         "executor_status": "real_once_connected"},
     "vercel": {
         "purpose": "frontend/full-stack hosting",
@@ -237,8 +271,11 @@ CATALOG: dict[str, dict] = {
         "purpose": "serverless Postgres",
         "needs_user_login": "Neon API key via ready-made connector",
         "login_method": "console.neon.tech > Account settings > "
-                        "API keys, paste on the Fly Neon connector "
-                        "screen, allow this Sprite",
+                        "API keys: PERSONAL key (or org key + "
+                        "org_id in the manifest; project-scoped "
+                        "keys cannot create projects), paste on "
+                        "the Fly Neon connector screen, allow "
+                        "this Sprite",
         "setup_url": _CONN + "?type=neon&sprite=<sprite-name>",
         "docs_url": "https://api-docs.neon.tech/reference",
         "where_to_get_it": "console.neon.tech > API keys",
@@ -250,11 +287,17 @@ CATALOG: dict[str, dict] = {
         "executor_status": "real_once_connected"},
     "upstash": {
         "purpose": "serverless Redis",
-        "needs_user_login": "Upstash Developer API key",
-        "login_method": "console.upstash.com > Developer API, "
-                        "paste on the Fly Upstash connector "
-                        "screen, allow this Sprite",
-        "setup_url": _CONN + "?type=upstash&sprite=<sprite-name>",
+        "needs_user_login": "Upstash Developer API key (not "
+                            "read-only) via Custom API Basic "
+                            "auth",
+        "login_method": "console.upstash.com > Developer API > "
+                        "create a non-read-only key; Fly > Add "
+                        "connector > Custom API, base "
+                        "https://api.upstash.com/v2, HTTP Basic "
+                        "email:API-key entered only on that "
+                        "screen, allow this Sprite (ready-made "
+                        "Redis connector is data-plane only)",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
         "docs_url": "https://upstash.com/docs/devops/developer-api",
         "where_to_get_it": "console.upstash.com > Developer API",
         "can_without_login": "plan Redis creation",
@@ -285,11 +328,15 @@ for _svc, _spec in MANAGEMENT.items():
     if _svc in CATALOG:
         CATALOG[_svc].update({
             "management_api": _spec["api"],
+            "gateway_base_url": _spec["gateway_base_url"],
+            "official_source": _spec["official_source"],
             "creates_via_api": _spec["creates"],
             "human_once": _spec["human_once"],
             "connector_kind": _spec["connector_kind"]})
-        if "honest_limit" in _spec:
-            CATALOG[_svc]["honest_limit"] = _spec["honest_limit"]
+        for _extra in ("honest_limit", "partial_management",
+                       "not_wired"):
+            if _extra in _spec:
+                CATALOG[_svc][_extra] = _spec[_extra]
 
 _SIGNALS: list[tuple[str, str]] = [
     (r"\bstripe\b", "stripe"), (r"\binngest\b", "inngest"),
@@ -309,11 +356,12 @@ _READ_FILES = ["requirements.txt", "pyproject.toml", "package.json",
 
 _EFFECTS: dict[str, list[tuple[str, dict]]] = {
     "github": [("whoami", {}), ("list_repos", {"per_page": 5})],
-    "railway": [("create_project", {}),
+    "railway": [("create_project", {}), ("create_service", {}),
                 ("set_env_ref", {"ref": "DATABASE_URL"}),
                 ("deploy", {}), ("health_check", {})],
     "fly": [("list_apps", {}), ("create_app", {}),
-            ("create_postgres", {}),
+            ("create_machine", {}), ("create_postgres", {}),
+            ("set_secrets_from_refs", {"refs": ["DATABASE_URL"]}),
             ("set_secret_ref", {"ref": "DATABASE_URL"}), ("deploy", {}),
             ("health_check", {})],
     "stripe": [("create_checkout_test", {})],
@@ -322,12 +370,14 @@ _EFFECTS: dict[str, list[tuple[str, dict]]] = {
     "sentry": [("create_project", {}),
                ("set_env_ref", {"ref": "SENTRY_DSN"})],
     "resend": [("create_domain", {}), ("verify_domain", {}),
+               ("create_api_key", {}),
                ("set_env_ref", {"ref": "RESEND_API_KEY"})],
     "cloudflare": [("create_dns_record", {"name": "app", "type": "CNAME"}),
                    ("set_worker_env_ref", {"ref": "DATABASE_URL"})],
-    "supabase": [("create_project", {})],
+    "supabase": [("create_project", {}), ("apply_migration", {})],
     "sprite": [("deploy", {}), ("rotate_env", {}), ("health_check", {})],
-    "vercel": [("create_project", {})],
+    "vercel": [("create_project", {}), ("set_env", {}),
+               ("deploy", {})],
     "neon": [("create_project", {})],
     "upstash": [("create_redis", {})],
 }
@@ -575,20 +625,38 @@ def tool_run_plugin_effect(args: dict) -> dict:
 
 
 
+# Effects already executed in this process, so a sequence like
+# supabase.create_project -> supabase.apply_migration satisfies
+# policy prerequisites across separate tool calls.
+_PROVISION_DONE: set = set()
+_EXISTING_ID_PARAMS = ("project_ref", "project_id", "domain_id",
+                       "app", "app_name", "service_id")
+
+
 def tool_provision(service: str, action: str,
                    params: dict | None = None,
                    approved: bool = False) -> dict:
     """TOOL: create/configure via the service's MANAGEMENT API
     (Supabase Management, Fly Machines, Stripe, ...). Policy first:
     paid/visible creation needs human approval. Secret values
-    fetched by API return only as env references + fingerprints."""
-    from policy import Step, check_step
-    step = Step(service, action, dict(params or {}), source="llm")
-    verdict = check_step(step, set(), approved=approved)
+    fetched by API return only as env references + fingerprints.
+    Naming an existing resource id (project_ref/project_id/
+    domain_id/app) satisfies the create prerequisite: the resource
+    already exists, whoever created it."""
+    from policy import PREREQUISITES, Step, check_step
+    params = dict(params or {})
+    step = Step(service, action, params, source="llm")
+    done = set(_PROVISION_DONE)
+    if any(params.get(k) for k in _EXISTING_ID_PARAMS):
+        done |= PREREQUISITES.get((service, action), set())
+    verdict = check_step(step, done, approved=approved)
     if not verdict.allowed:
         return {"status": "denied", "reason": verdict.reason,
                 "redirect": verdict.redirect}
-    return provision(service, action, params)
+    result = provision(service, action, params)
+    if result.get("status") == "executed":
+        _PROVISION_DONE.add((service, action))
+    return result
 
 
 def tool_management_status() -> dict:
@@ -719,16 +787,22 @@ TOOLS: dict[str, dict] = {
             str(a.get("service", "")), str(a.get("action", "")),
             dict(a.get("params") or {}), bool(a.get("approved"))),
         "description": "Create/configure via MANAGEMENT API: "
-                       "supabase.create_project, fly.create_app, "
-                       "stripe.create_checkout_test, "
-                       "cloudflare.create_dns_record, "
-                       "sentry.create_project, "
-                       "resend.create_domain, "
-                       "vercel/neon.create_project, "
+                       "supabase.create_project/apply_migration, "
+                       "fly.create_app/create_machine/"
+                       "set_secrets_from_refs, "
+                       "stripe.create_checkout_test (test mode "
+                       "only), cloudflare.create_dns_record, "
+                       "sentry.create_project (org_slug+"
+                       "team_slug), resend.create_domain/"
+                       "verify_domain/create_api_key, "
+                       "vercel.create_project/set_env/deploy, "
+                       "neon.create_project, "
                        "upstash.create_redis, "
-                       "railway.create_project. Keys fetched by "
-                       "API return as env refs+fingerprints only. "
-                       "Needs human approval.",
+                       "railway.create_project/create_service/"
+                       "set_env_ref. Executed only with resource "
+                       "+ promised key in vault; keys return as "
+                       "env refs+fingerprints only. Needs human "
+                       "approval.",
         "args": {"service": "string", "action": "string",
                  "params": "object (names/ids only, never secret "
                            "values)", "approved": "bool"}},

@@ -186,20 +186,32 @@ researched list, grouped by category:
   Sprite. Full steps:
   [`docs/connecting-accounts.md`](docs/connecting-accounts.md).
 - **Supabase** — **Custom API** to the **Management API**
-  (base URL `https://api.supabase.com`), token from
+  (base URL exactly `https://api.supabase.com/v1`), token from
   supabase.com/dashboard → account → Access Tokens. Do not use
   the ready-made Supabase Database connector for this: it only
   reaches an existing project's database and cannot create
   projects. With the Management API the agent creates the
   project, fetches its keys by API and injects them by
   reference.
-- **Stripe · Sentry · Resend · Cloudflare · Vercel · Neon ·
-  Upstash** — ready-made connectors for their management APIs.
+- **Stripe · Sentry · Resend · Cloudflare · Vercel · Neon** —
+  ready-made connectors for their management APIs (exact gateway
+  base per service in
+  [`docs/connecting-accounts.md`](docs/connecting-accounts.md)).
   Pick from the list, paste that service's key/token on the Fly
-  screen. Stripe: test key first.
-- **Railway** — Custom API to its Public API, token from Account
-  Settings → Tokens. **Inngest** has no management API to create
-  apps; the human creates the app once and connects its keys.
+  screen. Stripe: test key first (the executor aborts on
+  `livemode=true`). Resend: the connected key must be
+  `full_access`; the agent mints a restricted `sending_access`
+  key for the app. Sentry: token scopes `project:write` +
+  `project:read`, manifest names `org_slug` + `team_slug`.
+- **Upstash** — Custom API (HTTP Basic `email:Developer-API-key`,
+  key not read-only) to `https://api.upstash.com/v2`; the
+  ready-made Redis connector is data-plane only.
+- **Railway** — Custom API to its Public API
+  (`https://backboard.railway.com`), account token (or workspace
+  token + `workspaceId`). **Inngest** is partial management only:
+  no API creates apps/keys; the human creates the app once,
+  connects its keys, the agent injects them by reference and the
+  deployed app syncs itself via its serve endpoint.
 
 Until an account is connected, the agent plans that service but
 cannot configure it, and reports those steps as
