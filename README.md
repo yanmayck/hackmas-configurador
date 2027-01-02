@@ -171,6 +171,12 @@ researched list, grouped by category:
   If quota runs out (HTTP 429/503), the error says so and
   points at connecting a key with quota or changing the
   model.
+  Quota handling: HTTP 429/503 retries with backoff
+  (honoring Retry-After, clean "retrying in Xs" line on
+  screen), then falls back to `gemini-3.1-flash-lite`
+  automatically; override with `GEMINI_FALLBACK_MODELS`.
+  If every model is limited you get a clean quota message,
+  never a raw traceback.
 - **Fly.io Machines API** — **Add connector** → Fly.io Machines
   API → choose scope (**read-only**, or **read/write** for
   deploy) → **Generate token** → name/description, base URL
