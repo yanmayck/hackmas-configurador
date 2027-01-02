@@ -3,6 +3,32 @@ name: hackmas-configurador-handoff
 description: When you finish building a project, hand it to the hackmas-configurador agent (A2A/MCP) with a structured manifest + production tests so it configures, deploys, verifies and only then reports the URL as online. Never include secret values.
 ---
 
+> **Plain words first.** The agent is an employee living in a
+> small rented room at Fly.io called a **Sprite** (a small Linux
+> computer). A **connector** is the doorman who holds your keys
+> outside the room and makes calls with them, so the agent never
+> sees a password or an **API key** (a long secret password a
+> service gives a program). A **manifest** is the structured
+> handoff note saying what a project needs, with **env var**
+> *names* only (an env var is a named note a program reads at
+> startup; the name is safe, the value is the secret). The
+> **policy** is the rulebook in code authorizing every effect.
+> **Deploy** means putting the project online; a **health check**
+> opens its `/health` page to ask "are you alive?". **MCP** is
+> how a coding agent calls a tool; **A2A** is how one agent sends
+> a task to another agent. **OAuth** is just the screen where a
+> service asks you to click **Authorize** instead of copying a
+> key. Connecting accounts, click by click:
+> [connecting-accounts.md](docs/connecting-accounts.md).
+
+Who this file is for: you, the coding agent that just built a
+project. It tells you exactly what note to write and where to
+send it so the configurator agent puts the project online and
+proves it works. You never send secret values; the human
+connects accounts once on Fly.io's website (see
+`docs/connecting-accounts.md` in this repo).
+
+
 # Hand off to hackmas-configurador
 
 You built the project, so you know what it needs. Do not make the
@@ -12,7 +38,8 @@ configurator guess from files: send a **handoff manifest**.
 
 As soon as the project builds/runs locally and the human wants it
 configured/deployed (hosting, database, payments, events, email,
-error tracking, DNS, env vars).
+error tracking, DNS — the address book that points a domain
+at an app — and env vars).
 
 ## Build the manifest
 
@@ -40,16 +67,20 @@ Required shape (manifest_version "1.0"):
 - `verification.tests` — the production tests that prove the app
   works, not just that it responds: `name`, `method`, `path`,
   `expect_status`, optional `expect_body_contains`,
-  `timeout_seconds`. Safe/idempotent by default (GET/HEAD, or POST
-  declared `"idempotent": true`). Destructive tests are barred
+  `timeout_seconds`. Safe to run again and again by default
+  (idempotent: twice changes nothing extra; GET/HEAD reads
+  qualify, POST only when declared `"idempotent": true`).
+  Destructive tests are barred
   without human approval. Pick checks only you would know: the
-  route that must return the seeded record, the webhook test that
+  route that must return the example record you planted, the
+webhook test (a fake event notification) that
   must be accepted, the page that must contain the product name.
 
 ## Call the agent
 
 A2A (agent-to-agent): discover the Agent Card at
-`/.well-known/agent-card.json`, then JSON-RPC `SendMessage` to `/a2a`
+`/.well-known/agent-card.json` (its "who I am" page), then a
+JSON message named `SendMessage` to `/a2a`
 with the manifest as a data part:
 
 ```json
