@@ -1,35 +1,51 @@
-"""Demo: the Gemini agent configures/repairs/deploys the sample
-project by calling deterministic tools behind the policy engine.
+"""Demo v5: coding agent hands off a manifest + production tests;
+the Gemini agent configures/repairs/deploys and only delivers
+"verified online" when the declared production tests pass on the
+public URL.
 
     python3 demo.py --approved   # after connecting the Gemini connector
 
-Without the Gemini connector (or GEMINI_API_KEY env) the agent refuses, clearly, and this demo
-shows that refusal instead of faking intelligence. The already
-deployed sample service keeps answering /health either way -- it
-does not depend on the brain.
+Without the Gemini connector (or GEMINI_API_KEY env) the agent
+refuses, clearly -- but the deterministic tools still prove the
+manifest validates and the already-deployed public demo passes the
+example manifest's production tests. That is tool output, not a
+fake agent thinking.
 """
+import json
 import sys
+from pathlib import Path
 
 from agent import MissingLLMError, llm_configured, run_agent
+from manifest import validate_manifest
 from policy import AuditLog
+from prod_tests import run_production_tests
 
-GOAL = ("Configure sample_project until it runs online: detect its "
-        "stack and needed services, check GitHub through the "
-        "connector, repair whatever is broken, deploy it as the "
-        "Sprite service with env configured and the demo env rotated, "
-        "and verify public health. Report honestly what still needs "
-        "my login/connector per service (Railway/Stripe/Inngest/"
-        "Sentry/Resend/Cloudflare/Supabase).")
+PUBLIC_DEMO = "https://hackmas-configurador-bht6o.sprites.app"
+MANIFEST = json.loads(
+    Path("examples/sample-manifest.json").read_text())
 
 
 def main() -> int:
     approved = "--approved" in sys.argv
+    print("== hackmas-configurador v5: handoff manifest + "
+          "production tests, LLM brain, deterministic tools ==")
+    manifest = validate_manifest(MANIFEST, approved=approved)
+    print(f"manifest valid: {manifest['project']['name']}, "
+          f"services={[s['name'] for s in manifest['services']]}, "
+          f"production tests="
+          f"{len(manifest['verification']['tests'])} "
+          "(env by name only; detect_stack skipped)")
     ok, why = llm_configured()
-    print("== hackmas-configurador v4: LLM brain, deterministic tools ==")
     print("llm configured:", ok, "-", why)
     if not ok:
+        print("\n-- deterministic tool proof (not the agent): "
+              "example production tests vs the public demo --")
+        out = run_production_tests(
+            PUBLIC_DEMO, manifest["verification"]["tests"])
+        print(out["verdict"], f"({out['passed_count']}/"
+              f"{out['total']})")
         try:
-            run_agent(GOAL, approved=approved)
+            run_agent(manifest=manifest, approved=approved)
         except MissingLLMError as exc:
             print("\nAGENT REFUSES TO RUN WITHOUT AI (by design):")
             print(exc)
@@ -38,11 +54,12 @@ def main() -> int:
     if approved:
         audit.record("approval", {"scope": "demo agent run",
                                   "by": "human"})
-    result = run_agent(GOAL, project_dir="sample_project",
-                       approved=approved, audit=audit)
+    result = run_agent(manifest=manifest, approved=approved,
+                       audit=audit)
     print("\n== agent summary ==")
     print(result["summary"])
-    print("steps:", result["steps"], "| audit entries:",
+    print("steps:", result["steps"], "| manifest_used:",
+          result["manifest_used"], "| audit entries:",
           len(audit.entries))
     return 0
 
