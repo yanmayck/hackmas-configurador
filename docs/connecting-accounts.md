@@ -37,21 +37,39 @@ code, or GitHub.
   Paste it on the Fly screen. Direct link:
   [Connect Gemini](https://fly.io/dashboard/<your-org>/sprites/connectors/new?type=gemini&sprite=<your-sprite>).
   Without it the agent refuses to run.
-  Model: default is `gemini-flash-lite-latest` — the earlier
-  `gemini-flash-latest` hit quota (HTTP 429/503) during the
-  demo, so the default moved to the lite model. To use another
-  model, set the `GEMINI_MODEL` env var where the agent runs;
-  no code edit needed:
+  Model: default is `gemini-3.5-flash-lite` — a real, stable
+  model name (cheap, free tier, no shutdown date announced).
+  Do not use `gemini-2.5-flash`: it was discontinued and calls
+  to it are rerouted. Bigger options: `gemini-3.8-flash`, or
+  `gemini-4-hydrogen`. If quota runs out (HTTP 429/503 after
+  retries), the error message says to connect a key with quota
+  or change `model` in `configurator.toml` to a model
+  with quota left.
 
-  ```bash
-  GEMINI_MODEL=gemini-flash-latest python3 demo.py --approved
-  GEMINI_MODEL=gemini-2.5-flash python3 demo.py --approved
+  **Choosing the model: one line in `configurator.toml`.**
+  The file lives in the project root, next to `agent.py`, and
+  already ships in this repo:
+
+  ```toml
+  model = "gemini-3.5-flash-lite"
   ```
 
-  Any Gemini model name your key can call works. If quota runs
-  out (429/503 after retries), the error message says to
-  connect a key with quota or set `GEMINI_MODEL` to a model
-  with quota left.
+  Write it once and you are done -- no terminal, no environment
+  variable. To swap models, edit that one line, e.g.
+  `model = "gemini-3.8-flash"`, save, run again. Your coding
+  agent can edit it for you; it is a normal project file. No
+  secrets in this file: the key stays in the connector.
+
+  The handoff manifest can also declare a preferred model
+  (`"model": "gemini-3.8-flash"` at the top level -- see
+  `examples/sample-manifest.json`).
+
+  Precedence, highest first: `GEMINI_MODEL` environment
+  variable if set (one-off override, e.g. in front of the
+  command: `GEMINI_MODEL=gemini-3.8-flash python3 -u demo.py
+  --approved`), then the manifest `model`, then
+  `configurator.toml`, then the built-in default
+  `gemini-3.5-flash-lite`.
 - **Fly.io Machines API** — the flow on the real screen:
   1. **Add connector** → pick **Fly.io Machines API**. The screen
      says the connector gives your Sprite access to the official
