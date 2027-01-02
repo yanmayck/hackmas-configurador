@@ -24,6 +24,7 @@ import subprocess
 import urllib.error
 import urllib.request
 
+from config import resolve_model
 from manifest import validate_manifest
 from policy import AuditLog
 from tools import TOOLS
@@ -140,8 +141,9 @@ class GeminiBrain:
 
     def __init__(self, model: str | None = None,
                  gateway: str | None = None):
-        self.model = model or os.environ.get("GEMINI_MODEL",
-                                             "gemini-flash-lite-latest")
+        # Precedence: GEMINI_MODEL env > manifest model (passed
+        # here) > configurator.toml > gemini-3.5-flash-lite.
+        self.model = resolve_model(manifest_model=model)
         self.gateway = gateway if gateway is not None \
             else gemini_gateway()
         self.client = None
@@ -181,7 +183,8 @@ class GeminiBrain:
                         raise RuntimeError(
                             f"Gemini HTTP {exc.code}: quota/"
                             "overload on this model; connect a "
-                            "key with quota or set GEMINI_MODEL") \
+                            "key with quota or set GEMINI_MODEL / "
+                            "model in configurator.toml") \
                             from exc
                     import time as _t; _t.sleep(2 * (attempt + 1))
             parts = (data["candidates"][0]["content"]["parts"])
@@ -231,7 +234,8 @@ def run_agent(goal: str = "", project_dir: str = "sample_project",
         normalized = validate_manifest(manifest, approved=approved)
         goal = goal or normalized["goal"]
     goal = goal or "configure this project until it runs"
-    brain = brain if brain is not None else GeminiBrain()
+    brain = brain if brain is not None else GeminiBrain(
+        model=(normalized or {}).get("model"))
     audit = audit or AuditLog()
     history: list[dict] = [{
         "goal": goal, "project_dir": project_dir,
