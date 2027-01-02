@@ -124,7 +124,7 @@ Honest scope, because a demo that fakes a deploy is worthless:
 Inside the Sprite (GitHub connector connected):
 
 ```bash
-python3 -m unittest discover -s tests   # 30 tests (LLM mocked)
+python3 -m unittest discover -s tests   # 1850 tests (LLM mocked)
 python3 demo.py --approved               # Gemini agent end-to-end
 python3 mcp_server.py                    # MCP: configurator_agent
 python3 a2a_server.py 8765               # A2A: agent card + JSON-RPC
@@ -134,13 +134,13 @@ Connect the Gemini connector first (one human step, key off-Sprite):
 <https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador>
 -- without it, `demo.py` shows the agent refusing to fake it.
 
-The demo: Gemini receives the goal, calls detect_stack, proposes
-effects, policy denies paid/destructive/secret steps until approval,
-GitHub is read for real through its connector, the broken sample
-project is repaired to HTTP 200, deployed as the supervised Sprite
-service with env configured + demo env rotated, public `/health`
-verified, and the brain reports honestly what still needs the user's
-login/connector per service.
+The demo: the coding agent hands off a manifest (below), Gemini
+plans from it, policy denies paid/destructive/secret steps until
+approval, GitHub is read for real through its connector, the broken
+sample project is repaired to HTTP 200, deployed as the supervised
+Sprite service with env configured + demo env rotated, the declared
+production tests run against the public URL, and only a green run is
+delivered as verified online.
 
 ## Why not just webhooks / IaC / a generic provisioner?
 
@@ -191,3 +191,38 @@ v4 deleted the fake agent: the deterministic planner and the
 "optional Gemini rationale" are gone. Gemini is the brain, tools are
 deterministic, and without the Gemini connector (or env key) the
 agent refuses to run. That is the design, not a limitation.
+
+## v5/v6: handoff manifest, production tests, adversarial mass tests
+
+Why guess? The coding agent that built the project knows what it
+needs. `SKILL.md` teaches any coding agent (Claude Code, Antigravity,
+Codex) to hand this agent a **manifest** over A2A (data part) or MCP
+(`configurator_agent` with `manifest`): project, runtime, services
+with why/status, env vars **by name only**, cost/autonomy limits --
+and the **production tests** that prove the app works, not just that
+it responds. With a manifest, `detect_stack` is skipped (it stays a
+labelled fallback for a bare repo). A manifest grants no approval
+and skips no policy check; a secret value anywhere in it, even
+disguised in an innocent field, is rejected and discarded, never
+logged. Example: `examples/sample-manifest.json`.
+
+Repair and deploy are one loop: deploy -> run the declared
+production tests on the public URL (`prod_tests.py`, safe/idempotent
+by default, destructive barred without human approval) -> red run
+goes back to the Gemini brain as an observation to diagnose, fix,
+redeploy, retest -> only green is delivered as **verified online**.
+The example manifest's 3 tests pass against the live public demo.
+
+v6 is a mass adversarial test suite (1,809 generated cases, stdlib
+`unittest`, in `tests/test_v6_adversarial_mass.py`), built on two
+ideas: policy by effect must survive effect-preserving rewrites of
+a denied request (reword it, rename the tool, hide the secret in an
+innocent field, disguise a value in the manifest, invent approval),
+and adversarial edge shapes nobody designed for. It found real
+holes, all fixed in code: secret values smuggled in step params
+reaching the audit log, exfiltration phrasings the patterns missed,
+negative/NaN costs, a repair tool that could be pointed outside
+the project tree, A2A echoing the raw manifest (with a disguised
+secret) in task history, `file://` production-test bases, and
+hostile config/manifest/decision shapes crashing instead of being
+denied. Total suite: 1,850 tests.
