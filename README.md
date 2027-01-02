@@ -21,6 +21,23 @@ enters the Sprite or the LLM.
 > no Sprite nem no LLM: as credenciais ficam nos connectors, fora
 > da máquina, e um motor de política em código autoriza cada efeito.
 
+> **Words used below, in plain language:** a **Sprite** is the
+> small rented room (Linux computer) at Fly.io where the agent
+> lives. A **connector** is the doorman who holds your keys
+> outside that room and makes calls with them. A **manifest** is
+> the structured handoff note the coding agent sends: what the
+> project needs, env var *names* only (an **env var** is a named
+> note the program reads at startup; the name is safe to share,
+> the value is the secret), limits, and production tests. The
+> **policy** is the rulebook in code that authorizes every
+> effect. **Deploy** means putting the project online. A
+> **health check** is opening its `/health` page to ask "are you
+> alive?". An **API key** is a long secret password a service
+> gives a program. **MCP** is how a coding agent calls a tool;
+> **A2A** is how one agent sends a task to another agent.
+> **OAuth** is just the screen where a service asks you to click
+> **Authorize** instead of copying a key.
+
 ---
 
 ## The problem
@@ -118,55 +135,106 @@ no policy check.
 Your coding agent learns this handoff from [`SKILL.md`](SKILL.md) in
 this repo: drop it in, and finishing a build means handing off.
 
-## Quick start
+## Quick start — explained like you're three
 
-### 1. Connect your accounts (once, you log in — never the agent)
+First, the picture. The agent is a **new employee**. He lives in a
+small rented room at Fly.io called a **Sprite** (a small Linux
+computer). He never gets your passwords. Your keys are kept by a
+**doorman** at Fly.io called a **connector**, outside the room.
+The employee asks, the doorman calls the service with the key and
+brings back only the answer. If somebody tricks the employee,
+there is no key in the room to steal.
 
-The agent **never creates an account in your name and never logs in
-with your password**. You log in once on each official screen and
-connect the service; after that it acts through the connector
-gateway, with policy authorizing every effect. Keys are pasted
-**only** on the official Fly/service screen — never in chat, code,
-or a repo.
+You hand each key to the doorman **once**, on Fly.io's website.
+The agent never creates an account in your name and never logs in
+with your password.
 
-| Service | How you connect it | Status |
-|---|---|---|
-| GitHub | Sprites connector (`type=github`), OAuth | ✅ real reads today |
-| Google Gemini | Sprites connector (`type=gemini`), free AI Studio key on the Fly screen | 🧠 the brain; required |
-| Fly.io | Sprites connector (`type=fly`), one click | deploy on Sprite ✅, Machines planned |
-| Supabase | Sprites connector (`type=supabase`) | planned executor |
-| Railway · Stripe · Inngest · Sentry · Resend · Cloudflare | custom connector (`type=custom_api`) with your token/test key | planned executors |
+### 1. Connect your accounts (once each, always on Fly.io's website)
 
-Step-by-step for every account, where each credential lives, and
-what the agent can/cannot do without it:
+1. Open **fly.io** in your browser and log in.
+2. Open your **organization** (your workspace at Fly.io; here it
+   is called `yan-mayck`).
+3. Click **Sprites**, then **Connectors**, then **Add connector**.
+   A list of services appears.
+4. Click the service you want. Then either paste its key into the
+   box on that Fly.io screen, or click **Authorize** on that
+   service's own screen when it asks. Done — it now shows as
+   connected.
+
+Never type a key in chat, code, or GitHub. Only on that Fly.io
+screen.
+
+- **GitHub** — there is **no key to copy**. Clicking GitHub sends
+  you to GitHub's own screen, you press the **Authorize** button,
+  and you come back connected. That screen is all that
+  "OAuth/consent" ever meant. Real GitHub reads work today.
+- **Google Gemini** — the brain, required. Create a free key at
+  [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+  with your Google account, copy it, and paste it into the box on
+  the Fly.io screen. Shortcut link:
+  `https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador`
+  — read it in pieces: `type=gemini` only means "open the screen
+  with Gemini already chosen in the list", and
+  `sprite=hackmas-configurador` means "for this room". Without
+  the link, picking Gemini from the list lands in the same place.
+  (`type=github`, `type=fly`, `type=supabase` mean the same kind
+  of shortcut for those services; `type=custom_api` means "a
+  service where you paste a key yourself".)
+- **Fly.io** — one click, you are already logged in. Deploy inside
+  the Sprite works today; separate machines are planned.
+- **Supabase** (hosted database) — copy the Project URL and the
+  secret key from your project's Settings → API Keys at
+  supabase.com, paste both on the Fly.io screen. That key is
+  powerful, which is exactly why it goes to the doorman.
+- **Railway · Stripe · Inngest · Sentry · Resend · Cloudflare** —
+  same dance: log in on that service's site, copy the key from
+  its API-keys page, paste it on the Fly.io screen. Until you do,
+  the agent plans that service but cannot configure your account,
+  and says so (`planned_not_executed` = "planned, not done,
+  account not connected yet").
+
+Every account, click by click, with where each key lives:
 **[`docs/connecting-accounts.md`](docs/connecting-accounts.md)**.
 
-### 2. Run the demo
+### 2. Run the demo and see it work
 
-Inside the Sprite, with the Gemini connector connected:
+Open the Sprite's terminal (the room — dashboard console or
+Antigravity Remote, same room) and type, one at a time:
 
 ```bash
-python3 demo.py --approved        # end-to-end: manifest -> verified online
-python3 -m unittest discover -s tests   # 1,865 tests, LLM mocked
+cd /home/sprite/hackmas-configurador
+python3 demo.py --approved
 ```
 
-Without the Gemini connector (or `GEMINI_API_KEY` env), the demo
-shows the agent refusing to fake it — that refusal is the design.
+The first command walks into the project folder. The second
+starts the demo (`--approved` = "the human already said yes to
+the plan"). You should see Gemini read the handoff note (the
+**manifest**), the rulebook (the **policy**) block anything
+forbidden, the broken example project get fixed, put online
+(**deploy**), and tested. Then open
+<https://hackmas-configurador-bht6o.sprites.app/health> — seeing
+`{"status": "ok", ...}` means it is alive online. That page is
+the **health check**.
+
+Without the Gemini connector connected, the demo stops early and
+prints the Gemini steps above. That refusal is the design: an AI
+agent without AI makes no sense.
 
 ### 3. Call it from your agents
 
-```bash
-python3 mcp_server.py        # MCP: configurator_agent (manifest in, result out)
-python3 a2a_server.py 8765   # A2A: Agent Card + JSON-RPC SendMessage
-```
+Two doors, same employee:
 
-- **MCP** — your coding agent calls `configurator_agent` with
-  `{"manifest": {...}, "approved": false}`. Set `approved` only when
-  the human actually approved paid/visible effects.
-- **A2A** — another agent discovers the Agent Card at
-  `/.well-known/agent-card.json` and sends a task with the manifest
-  as a data part. Agent to agent: the builder passes the baton to
-  the one who puts it online.
+- **MCP** — a standard way for a coding agent to call a tool.
+  Run `python3 mcp_server.py`; your coding agent calls
+  `configurator_agent` with `{"manifest": {...}, "approved":
+  false}`. Set `approved` only when the human really approved
+  paid/visible effects — never invent it.
+- **A2A** — a standard way for one agent to send a task to
+  another agent. Run `python3 a2a_server.py 8765`; the other
+  agent reads the Agent Card (a small "who I am and what I do"
+  page) at `/.well-known/agent-card.json` and sends a task with
+  the manifest attached. The builder passes the baton to the one
+  who puts it online.
 
 ## How it was built
 
