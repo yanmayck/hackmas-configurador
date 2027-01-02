@@ -1,15 +1,21 @@
-"""Persistent project configuration: configurator.toml.
+"""Choosing the brain model.
 
-Write it once, in the project root, next to agent.py:
+Main path: the GEMINI_MODEL environment variable on the service
+definition where the agent runs. On a Sprite, env vars live in
+the service definition -- there is no separate env screen:
+
+    sprite-env services create <service> --cmd python3 \
+        --args demo.py --env GEMINI_MODEL=gemini-3.5-flash-lite
+
+Set it once when creating/updating the service; it stays there
+across restarts. No terminal-every-time.
+
+Alternative: configurator.toml in the project root:
 
     model = "gemini-3.5-flash-lite"
 
-That is the whole setup for choosing the brain model -- no
-terminal, no environment variable needed. Edit that one line to
-swap models (e.g. "gemini-3.8-flash" for a bigger brain).
-
 Precedence when the agent picks a model, highest first:
-1. GEMINI_MODEL environment variable, if set (one-off override).
+1. GEMINI_MODEL environment variable on the service.
 2. "model" declared in the handoff manifest, if present.
 3. model = "..." in configurator.toml.
 4. Built-in default: gemini-3.5-flash-lite.
