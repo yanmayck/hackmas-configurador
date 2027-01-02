@@ -54,6 +54,9 @@ class TestConfigFile(unittest.TestCase):
             self.assertIn("configurator.toml", body, rel)
             self.assertIn('model = "gemini-3.5-flash-lite"',
                           body, rel)
+            self.assertIn(
+                "--env GEMINI_MODEL=gemini-3.5-flash-lite",
+                body, rel)
 
 
 if __name__ == "__main__":
