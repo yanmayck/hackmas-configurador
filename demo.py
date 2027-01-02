@@ -15,7 +15,8 @@ import json
 import sys
 from pathlib import Path
 
-from agent import MissingLLMError, llm_configured, run_agent
+from agent import (GeminiQuotaError, MissingLLMError,
+                   llm_configured, run_agent)
 from manifest import validate_manifest
 from policy import AuditLog
 from prod_tests import run_production_tests
@@ -55,9 +56,14 @@ def main() -> int:
     if approved:
         audit.record("approval", {"scope": "demo agent run",
                                   "by": "human"})
-    result = run_agent(manifest=manifest, approved=approved,
-                       audit=audit, max_steps=12,
-                       log=lambda m: print(m, flush=True))
+    try:
+        result = run_agent(manifest=manifest, approved=approved,
+                           audit=audit, max_steps=12,
+                           log=lambda m: print(m, flush=True))
+    except GeminiQuotaError as exc:
+        # Clean message, never a raw traceback on screen.
+        print("\nGEMINI QUOTA: " + str(exc), flush=True)
+        return 3
     print("\n== agent summary ==")
     print(result["summary"])
     print("steps:", result["steps"], "| manifest_used:",
