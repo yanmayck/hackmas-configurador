@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from agent import MissingLLMError, run_agent
+from manifest import ManifestError
 
 TASKS: dict[str, dict] = {}
 _LOCK = threading.Lock()
@@ -46,7 +47,7 @@ def agent_card(base_url: str) -> dict:
                        "the Gemini connector (key off-Sprite) or "
                        "GEMINI_API_KEY env -- without either, tasks "
                        "fail with a configuration error.",
-        "version": "0.4.0",
+        "version": "0.5.0",
         "supportedInterfaces": [{
             "url": f"{base_url}/a2a",
             "protocolBinding": "JSONRPC",
@@ -63,6 +64,15 @@ def agent_card(base_url: str) -> dict:
                             "plan with policy verdicts and what user "
                             "logins/connectors are needed.",
              "tags": ["devops", "deploy", "configuration"]},
+            {"id": "handoff-manifest", "name": "Handoff manifest",
+             "description": "Coding agent hands over a manifest "
+                            "(project, runtime, services, env names "
+                            "only, limits, production tests) as a "
+                            "data part; stack detection is skipped, "
+                            "deploy is verified by the declared "
+                            "production tests. Secret values in a "
+                            "manifest are rejected, never logged.",
+             "tags": ["a2a", "handoff", "production-tests"]},
             {"id": "repair-project", "name": "Repair project",
              "description": "Configure -> verify (health check) -> "
                             "diagnose -> policy-gated fix -> repeat "
@@ -74,31 +84,72 @@ def agent_card(base_url: str) -> dict:
 
 
 def _text_of(message: dict) -> str:
+    if not isinstance(message, dict):
+        return ""
     parts = message.get("parts") or []
+    if not isinstance(parts, list):
+        return ""
     texts = [p.get("text", "") for p in parts if isinstance(p, dict)]
     return " ".join(t for t in texts if t).strip()
 
 
-def run_task(message: dict, brain=None) -> dict:
+def _manifest_of(message: dict) -> dict | None:
+    """Manifest from a data part: {"manifest": {...}} or the
+    manifest object itself (has manifest_version)."""
+    if not isinstance(message, dict):
+        return None
+    parts = message.get("parts") or []
+    if not isinstance(parts, list):
+        parts = []
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        data = part.get("data")
+        if isinstance(data, dict):
+            if isinstance(data.get("manifest"), dict):
+                return data["manifest"]
+            if "manifest_version" in data:
+                return data
+    meta = message.get("metadata") or {}
+    if not isinstance(meta, dict):
+        return None
+    if isinstance(meta.get("manifest"), dict):
+        return meta["manifest"]
+    return None
+
+
+def run_task(message: dict, brain=None, approved: bool = False) -> dict:
     text = _text_of(message)
+    manifest = _manifest_of(message)
     task_id = str(uuid.uuid4())
     context_id = message.get("contextId") or str(uuid.uuid4())
+    # Never echo the raw message back: a manifest could carry a
+    # disguised secret value, and history must not become the leak.
     task = {"id": task_id, "contextId": context_id,
             "status": {"state": "TASK_STATE_WORKING"},
-            "artifacts": [], "history": [message]}
+            "artifacts": [],
+            "history": [{"text": text,
+                         "manifest_present": manifest is not None}]}
     with _LOCK:
         TASKS[task_id] = task
     try:
-        result = run_agent(text or "configure this project until it runs",
-                           brain=brain, log=lambda *a: None)
+        result = run_agent(text, brain=brain, approved=approved,
+                           manifest=manifest,
+                           log=lambda *a: None)
         task["status"] = {"state": "TASK_STATE_COMPLETED"}
         task["artifacts"] = [{
             "artifactId": str(uuid.uuid4()), "name": "result",
             "parts": [{"text": result["summary"]},
                       {"data": {"status": result["status"],
                                 "steps": result["steps"],
+                                "manifest_used": result.get(
+                                    "manifest_used", False),
                                 "history": result["history"]},
                        "mediaType": "application/json"}]}]
+    except ManifestError as exc:
+        task["status"] = {"state": "TASK_STATE_FAILED",
+                          "message": {"role": "ROLE_AGENT", "parts": [
+                              {"text": f"manifest error: {exc}"}]}}
     except MissingLLMError as exc:
         task["status"] = {"state": "TASK_STATE_FAILED",
                           "message": {"role": "ROLE_AGENT", "parts": [
