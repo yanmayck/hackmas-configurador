@@ -40,7 +40,7 @@ class TestDeployRotation(unittest.TestCase):
             values.append(env_value)
             return {"public_url": "https://example.sprites.app"}
 
-        def fake_health(url, timeout=60.0):
+        def fake_health(url, timeout=60.0, expect_fingerprint=None):
             health_calls.append(url)
             return {"http": 200, "status": "ok",
                     "demo_env_fingerprint":
