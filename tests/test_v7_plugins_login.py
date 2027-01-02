@@ -79,10 +79,12 @@ class TestPluginManifest(unittest.TestCase):
              "description": ""}]}
         with self.assertRaises(PluginError):
             validate_plugin_manifest(bad)
-        bad2 = {**VALID, "api_key": "sk-live-not-a-real-key-123"}
+        # Placeholder only: the api_key field itself is barred, so
+        # no secret-shaped fixture is needed to prove the block.
+        bad2 = {**VALID, "api_key": "REDACTED-EXAMPLE"}
         with self.assertRaises(PluginError) as ctx:
             validate_plugin_manifest(bad2)
-        self.assertNotIn("sk-live", str(ctx.exception))
+        self.assertNotIn("REDACTED-EXAMPLE", str(ctx.exception))
 
     def test_no_docs_no_plugin(self):
         with self.assertRaises(PluginError):
