@@ -23,7 +23,7 @@ MANIFEST_VERSION = "1.0"
 
 KNOWN_SERVICES = {
     "github", "railway", "fly", "stripe", "inngest", "sentry",
-    "resend", "cloudflare", "supabase", "sprite",
+    "resend", "cloudflare", "supabase", "sprite", "gemini",
 }
 
 # Keys that must never carry a value in a manifest. Presence with a
