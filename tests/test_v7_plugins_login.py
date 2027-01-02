@@ -163,10 +163,12 @@ class TestReadmeAndFoundations(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for needle in ("Connect your accounts",
                        "never creates an account",
-                       "doorman", "no key to copy",
-                       "already chosen in the list",
-                       "new employee",
+                       "149 ready-made connectors",
+                       "nothing to download or install",
                        "type=github", "type=gemini",
+                       "type=stripe", "type=sentry",
+                       "type=resend", "type=cloudflare",
+                       "docs/connectors.md",
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare", "Supabase",
                        "docs/connecting-accounts.md",
@@ -177,8 +179,8 @@ class TestReadmeAndFoundations(unittest.TestCase):
         walkthrough = (ROOT / "docs" / "connecting-accounts.md") \
             .read_text(encoding="utf-8")
         for needle in ("never creates an account",
-                       "doorman", "Authorize",
-                       "already chosen",
+                       "Authorize",
+                       "149", "connectors.md",
                        "Resumo em português",
                        "type=github", "type=gemini", "type=fly",
                        "type=supabase", "type=custom_api",
@@ -189,12 +191,27 @@ class TestReadmeAndFoundations(unittest.TestCase):
                     "plugins.md", "testing.md"):
             self.assertTrue((ROOT / "docs" / doc).exists(), doc)
             body = (ROOT / "docs" / doc).read_text(encoding="utf-8")
-            self.assertIn("Plain words first", body, doc)
-            self.assertIn("doorman", body, doc)
+            self.assertNotIn("Plain words first", body, doc)
+            self.assertNotIn("like you're three", body, doc)
         for skill in ("SKILL.md", "plugins/README.md",
                       "skills/paper-grounded-agent/SKILL.md"):
             body = (ROOT / skill).read_text(encoding="utf-8")
-            self.assertIn("Plain words first", body, skill)
+            self.assertNotIn("Plain words first", body, skill)
+        connectors = (ROOT / "docs" / "connectors.md") \
+            .read_text(encoding="utf-8")
+        for needle in ("149", "2027-01-02",
+                       "sprite-env connectors list",
+                       "Railway and Inngest are **not**",
+                       "ai-inference (41)",
+                       "developer-tools (34)"):
+            self.assertIn(needle, connectors)
+        from tools import CATALOG
+        for svc in ("stripe", "sentry", "resend", "cloudflare"):
+            self.assertIn(f"type={svc}", CATALOG[svc]["setup_url"])
+            self.assertNotIn("custom_api", CATALOG[svc]["setup_url"])
+        for svc in ("railway", "inngest"):
+            self.assertIn("type=custom_api",
+                          CATALOG[svc]["setup_url"])
         for asset in ("flow.png", "demo-output.png"):
             self.assertTrue(
                 (ROOT / "docs" / "assets" / asset).exists(), asset)
