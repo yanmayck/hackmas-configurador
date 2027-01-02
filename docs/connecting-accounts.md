@@ -19,7 +19,13 @@ code, or GitHub.
    install. Full list: [connectors.md](connectors.md).
 5. Paste the service's key on that screen, or click
    **Authorize** on the service's own screen.
-6. The service now shows as connected in the list. The agent
+6. On **Access configuration**, choose who can use this
+   connection. Allow the `hackmas-configurador` Sprite:
+   **Allow all sprites** works, or restrict it with the
+   `hackmas-` name prefix / select only that Sprite if the
+   screen offers it. Without this access, the connector shows
+   as connected but the agent cannot use it.
+7. The service now shows as connected in the list. The agent
    can use it through the connector, inside policy.
 
 ## Where to get each key
