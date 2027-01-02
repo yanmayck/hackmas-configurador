@@ -165,9 +165,7 @@ class TestReadmeAndFoundations(unittest.TestCase):
                        "never creates an account",
                        "149 ready-made connectors",
                        "nothing to download or install",
-                       "type=github", "type=gemini",
-                       "type=stripe", "type=sentry",
-                       "type=resend", "type=cloudflare",
+                       "Add connector", "Authorize",
                        "docs/connectors.md",
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare", "Supabase",
@@ -180,10 +178,8 @@ class TestReadmeAndFoundations(unittest.TestCase):
             .read_text(encoding="utf-8")
         for needle in ("never creates an account",
                        "Authorize",
-                       "149", "connectors.md",
-                       "Resumo em português",
-                       "type=github", "type=gemini", "type=fly",
-                       "type=supabase", "type=custom_api",
+                       "149", "connectors.md", "Add connector",
+                       "Custom API",
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare"):
             self.assertIn(needle, walkthrough)
@@ -197,6 +193,10 @@ class TestReadmeAndFoundations(unittest.TestCase):
                       "skills/paper-grounded-agent/SKILL.md"):
             body = (ROOT / skill).read_text(encoding="utf-8")
             self.assertNotIn("Plain words first", body, skill)
+        for banned in ("pre-select", "Resumo", "long links",
+                       "whole idea in one image"):
+            self.assertNotIn(banned, readme)
+            self.assertNotIn(banned, walkthrough)
         connectors = (ROOT / "docs" / "connectors.md") \
             .read_text(encoding="utf-8")
         for needle in ("149", "2027-01-02",
