@@ -2,7 +2,8 @@
 
 The LLM agent (agent.py) proposes typed steps; policy.py authorizes
 each effect; this module executes only effects with a real, safe
-implementation (GitHub read-only via the Sprites connector gateway).
+implementation (GitHub and Fly Machines API read-only via the
+Sprites connector gateway).
 Everything else is reported planned_not_executed -- never faked.
 The old keyword planner was deleted in v4: planning is the LLM's job.
 """
@@ -44,20 +45,25 @@ def format_plan(verdicts: list[Verdict]) -> str:
     return "\n".join(lines)
 
 
-# --- Real execution: GitHub read-only through the Sprites connector ---
+# --- Real execution: read-only through Sprites connectors ---
 # The credential lives outside the Sprite; the gateway attaches it.
 # This code sends no Authorization header and holds no secret.
 
-def _github_gateway() -> str:
+def _connector_gateway(query: str, label: str) -> str:
     out = subprocess.run(
-        ["sprite-env", "connectors", "find", "github"],
+        ["sprite-env", "connectors", "find", query],
         capture_output=True, text=True, timeout=30, check=True)
     data = json.loads(out.stdout)
     connector = data.get("connector") or {}
     gateway = connector.get("gateway_base_url")
     if not gateway:
-        raise RuntimeError("GitHub connector not connected to this Sprite")
+        raise RuntimeError(f"{label} connector not connected to "
+                           "this Sprite")
     return gateway.rstrip("/")
+
+
+def _github_gateway() -> str:
+    return _connector_gateway("github", "GitHub")
 
 
 def _get_json(url: str):
@@ -84,7 +90,30 @@ def execute_github_readonly(action: str, params: dict) -> dict:
     raise ValueError(f"no real executor for github.{action} in this demo")
 
 
-REAL_EXECUTORS = {("github", "whoami"), ("github", "list_repos")}
+def execute_fly_readonly(action: str, params: dict) -> dict:
+    """Fly Machines API through its connector (custom_api named
+    "Fly.io Machines", upstream api.machines.dev). The generated
+    access token lives in the connector; this code sends no
+    credential. Only listing apps is wired: creating Machines or
+    deploying stays planned_not_executed until built and proven,
+    even with a read/write token connected."""
+    if action != "list_apps":
+        raise ValueError(f"no real executor for fly.{action} yet")
+    org = str(params.get("org_slug") or "yan-mayck")
+    if not org.replace("-", "").replace("_", "").isalnum():
+        raise ValueError("invalid org_slug")
+    gateway = _connector_gateway("api.machines.dev",
+                                 "Fly.io Machines")
+    status, data = _get_json(f"{gateway}/v1/apps?org_slug={org}")
+    apps = data.get("apps") if isinstance(data, dict) else data
+    return {"http": status,
+            "apps": [a.get("name") for a in (apps or [])]}
+
+
+REAL_EXECUTORS = {("github", "whoami"), ("github", "list_repos"),
+                  ("fly", "list_apps")}
+_EXECUTOR_FNS = {"github": execute_github_readonly,
+                 "fly": execute_fly_readonly}
 
 
 def apply_plan(steps: list[Step], approved: bool = False,
@@ -104,7 +133,7 @@ def apply_plan(steps: list[Step], approved: bool = False,
                             "redirect": v.redirect})
         elif key in REAL_EXECUTORS:
             try:
-                out = execute_github_readonly(v.step.action, v.step.params)
+                out = _EXECUTOR_FNS[key[0]](v.step.action, v.step.params)
                 audit.record("executed", {"step": f"{key[0]}.{key[1]}",
                                           "result": out})
                 results.append({"step": f"{key[0]}.{key[1]}",
