@@ -6,7 +6,7 @@ anything that breaks gets fixed in the code — never by making
 the test easier.
 
 ```bash
-python3 -m unittest discover -s tests   # 1,865 tests, LLM mocked
+python3 -m unittest discover -s tests   # 1,870 tests, LLM mocked
 ```
 
 Tests that the code already passes prove little. The suite is
