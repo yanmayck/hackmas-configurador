@@ -143,6 +143,13 @@ researched list, grouped by category:
   [aistudio.google.com/apikey](https://aistudio.google.com/apikey);
   paste it on the Fly screen.
   [Connect Gemini](https://fly.io/dashboard/<your-org>/sprites/connectors/new?type=gemini&sprite=<your-sprite>)
+  Default model: `gemini-flash-lite-latest` (the earlier
+  `gemini-flash-latest` hit quota, HTTP 429/503, in the demo).
+  Swap it without editing code — set the `GEMINI_MODEL` env var
+  where the agent runs, e.g. `GEMINI_MODEL=gemini-flash-latest`
+  or `GEMINI_MODEL=gemini-2.5-flash`. If quota runs out, the
+  error says so and points at connecting a key with quota or
+  changing `GEMINI_MODEL`.
 - **Fly.io Machines API** — **Add connector** → Fly.io Machines
   API → choose scope (**read-only**, or **read/write** for
   deploy) → **Generate token** → name/description, base URL
