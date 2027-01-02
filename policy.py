@@ -26,18 +26,22 @@ ALLOWLIST: dict[str, set[str]] = {
     "github": {"whoami", "list_repos", "create_repo", "set_repo_secret_ref",
                "enable_actions"},
     "fly": {"list_apps", "create_app", "create_postgres",
-            "set_secret_ref", "deploy", "health_check"},
+            "set_secret_ref", "set_secrets_from_refs", "deploy",
+            "health_check"},
     "stripe": {"create_product_test", "create_price_test",
-               "create_webhook_test"},
+               "create_webhook_test", "create_checkout_test"},
     "cloudflare": {"create_dns_record", "set_worker_env_ref"},
-    "supabase": {"check_connection", "apply_migration"},
+    "supabase": {"check_connection", "apply_migration", "create_project"},
     "railway": {"create_project", "set_env_ref", "deploy", "health_check"},
     "inngest": {"create_app", "set_env_ref"},
     "sentry": {"create_project", "set_env_ref"},
-    "resend": {"verify_domain", "set_env_ref"},
+    "resend": {"verify_domain", "set_env_ref", "create_domain"},
     "local": {"write_config", "set_env_ref", "restart_service"},
     "sprite": {"deploy", "set_env", "rotate_env", "health_check",
                "make_public"},
+    "vercel": {"create_project", "set_env_ref", "deploy"},
+    "neon": {"create_project"},
+    "upstash": {"create_redis"},
 }
 
 # (service, action) -> effects that must already have happened.
@@ -49,7 +53,7 @@ PREREQUISITES: dict[tuple[str, str], set[tuple[str, str]]] = {
     ("stripe", "create_price_test"): {("stripe", "create_product_test")},
     ("stripe", "create_webhook_test"): {("fly", "deploy")},
     ("cloudflare", "set_worker_env_ref"): {("cloudflare", "create_dns_record")},
-    ("supabase", "apply_migration"): {("supabase", "check_connection")},
+    ("supabase", "apply_migration"): {("supabase", "create_project")},
     ("railway", "set_env_ref"): {("railway", "create_project")},
     ("railway", "deploy"): {("railway", "create_project")},
     ("inngest", "set_env_ref"): {("inngest", "create_app")},
@@ -60,7 +64,9 @@ PREREQUISITES: dict[tuple[str, str], set[tuple[str, str]]] = {
 # Effects that always need a human yes, even when allowlisted.
 NEEDS_HUMAN = {"create_repo", "create_app", "create_postgres",
                "create_dns_record", "apply_migration", "deploy",
-               "create_project", "verify_domain", "make_public"}
+               "create_project", "verify_domain", "make_public",
+               "create_checkout_test", "create_domain",
+               "create_redis", "set_secrets_from_refs"}
 
 DESTRUCTIVE = {"drop_table", "delete_repo", "delete_dns_record",
                "destroy_app", "delete_database"}
