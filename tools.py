@@ -474,8 +474,12 @@ def tool_deploy(project_dir: str = "sample_project_work",
         return {"status": "unavailable",
                 "note": "sprite-env not found (not inside a Sprite); "
                         "deploy not faked"}
+    # Never deploy the deliberately broken original: repair
+    # first (idempotent), deploy the repaired copy.
+    repaired = tool_repair(project_dir)
+    work_dir = repaired.get("project_dir", project_dir)
     from deploy import deploy
-    result = deploy(Path(project_dir), approved=approved,
+    result = deploy(Path(work_dir), approved=approved,
                     audit=AuditLog("audit.jsonl"))
     return {"status": "deployed", **result}
 
