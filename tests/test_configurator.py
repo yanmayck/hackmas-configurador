@@ -71,11 +71,17 @@ class TestMCP(unittest.TestCase):
 
     def test_agent_tool_without_key_refuses(self):
         import os
+        from unittest import mock
+        import agent
         from agent import MissingLLMError
         old = {k: os.environ.pop(k, None)
                for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
         try:
-            with self.assertRaises(MissingLLMError):
+            # Connector may really be connected on the Sprite;
+            # force the no-LLM world this test is about.
+            with mock.patch.object(agent, "gemini_gateway",
+                                   return_value=None), \
+                 self.assertRaises(MissingLLMError):
                 call_tool("configurator_agent",
                           {"goal": "deploy on Fly with Stripe"})
         finally:
