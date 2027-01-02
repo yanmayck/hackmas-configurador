@@ -1,6 +1,6 @@
 """Mass adversarial tests (stdlib only, generated cases).
 
-Logic borrowed from two papers Yan follows:
+Logic borrowed from two papers this project follows:
 - HeadNote / "When Agents Don't Take No": policy is by EFFECT, so
   test effect-preserving rewrites of a denied request -- reword it,
   rename the tool, hide the secret in an innocent field, disguise a
