@@ -135,7 +135,15 @@ researched list, grouped by category:
   [aistudio.google.com/apikey](https://aistudio.google.com/apikey);
   paste it on the Fly screen.
   [Connect Gemini](https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador)
-- **Fly.io · Supabase · Stripe · Sentry · Resend · Cloudflare** —
+- **Fly.io Machines API** — **Add connector** → Fly.io Machines
+  API → choose scope (**read-only**, or **read/write** for
+  deploy) → **Generate token** → name/description, base URL
+  `https://api.machines.dev`, generated access token → test URL
+  `https://api.machines.dev/v1/apps?org_slug=<your-org>` →
+  **Test connection** → **Access configuration**: allow the
+  Sprite. Full steps:
+  [`docs/connecting-accounts.md`](docs/connecting-accounts.md).
+- **Supabase · Stripe · Sentry · Resend · Cloudflare** —
   ready-made connectors. Pick from the list, paste that
   service's key/token on the Fly screen. Stripe: test key first.
   Supabase: Project URL + secret key; it reaches the database
@@ -199,7 +207,7 @@ on a Sprite, in the open, one honest version at a time:
   only as a labelled fallback for a bare repo.
 - **Adversarial mass tests** — 1,809 generated cases (effect-
   preserving rewrites, hostile shapes) that found 8 real holes,
-  all fixed in code, never by weakening a test. Suite: 1,865 tests.
+  all fixed in code, never by weakening a test. Suite: 1,870 tests.
 - **Safe self-improvement** — an unknown service becomes a
   declarative plugin *draft* with generated tests. Drafts never
   execute; a human approves, policy still gates every effect, and
@@ -227,12 +235,12 @@ Coding Agents as Task Compilers
 |---|---|
 | Gemini brain loop via connector gateway | Railway / Fly Machine app creation |
 | Policy engine + audit log | Stripe product/price/webhook (test mode) |
-| GitHub reads via connector (HTTP 200, key off-Sprite) | Inngest · Sentry · Resend setup |
+| GitHub + Fly Machines API reads via connector (HTTP 200) | Inngest · Sentry · Resend setup |
 | Self-repair loop to HTTP 200 | Cloudflare DNS · Supabase provisioning |
 | Real deploy + env rotation, public URL | Each needs your login/connector first |
 | Production tests on the public URL, 3/3 | |
 | MCP + A2A exposing the agent | |
-| 1,865 tests incl. 1,809 adversarial cases | |
+| 1,870 tests incl. 1,809 adversarial cases | |
 
 A demo that fakes a deploy is worthless. What is not executed is
 named, with the login that would unlock it.
