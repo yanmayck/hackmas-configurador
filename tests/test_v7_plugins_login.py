@@ -163,6 +163,9 @@ class TestReadmeAndFoundations(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for needle in ("Connect your accounts",
                        "never creates an account",
+                       "doorman", "no key to copy",
+                       "already chosen in the list",
+                       "new employee",
                        "type=github", "type=gemini",
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare", "Supabase",
@@ -174,6 +177,9 @@ class TestReadmeAndFoundations(unittest.TestCase):
         walkthrough = (ROOT / "docs" / "connecting-accounts.md") \
             .read_text(encoding="utf-8")
         for needle in ("never creates an account",
+                       "doorman", "Authorize",
+                       "already chosen",
+                       "Resumo em português",
                        "type=github", "type=gemini", "type=fly",
                        "type=supabase", "type=custom_api",
                        "Railway", "Stripe", "Inngest", "Sentry",
@@ -182,6 +188,13 @@ class TestReadmeAndFoundations(unittest.TestCase):
         for doc in ("architecture.md", "manifest.md",
                     "plugins.md", "testing.md"):
             self.assertTrue((ROOT / "docs" / doc).exists(), doc)
+            body = (ROOT / "docs" / doc).read_text(encoding="utf-8")
+            self.assertIn("Plain words first", body, doc)
+            self.assertIn("doorman", body, doc)
+        for skill in ("SKILL.md", "plugins/README.md",
+                      "skills/paper-grounded-agent/SKILL.md"):
+            body = (ROOT / skill).read_text(encoding="utf-8")
+            self.assertIn("Plain words first", body, skill)
         for asset in ("flow.png", "demo-output.png"):
             self.assertTrue(
                 (ROOT / "docs" / "assets" / asset).exists(), asset)
