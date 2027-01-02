@@ -1,23 +1,5 @@
 # Skill: paper-grounded agent
 
-> **Plain words first.** The agent is an employee living in a
-> small rented room at Fly.io called a **Sprite** (a small Linux
-> computer). A **connector** is the doorman who holds your keys
-> outside the room and makes calls with them, so the agent never
-> sees a password or an **API key** (a long secret password a
-> service gives a program). A **manifest** is the structured
-> handoff note saying what a project needs, with **env var**
-> *names* only (an env var is a named note a program reads at
-> startup; the name is safe, the value is the secret). The
-> **policy** is the rulebook in code authorizing every effect.
-> **Deploy** means putting the project online; a **health check**
-> opens its `/health` page to ask "are you alive?". **MCP** is
-> how a coding agent calls a tool; **A2A** is how one agent sends
-> a task to another agent. **OAuth** is just the screen where a
-> service asks you to click **Authorize** instead of copying a
-> key. Connecting accounts, click by click:
-> `docs/connecting-accounts.md` in this repo.
-
 Who this file is for: anyone changing how this agent behaves.
 Each section names a published paper (other people's research,
 not ours), what it found in plain words, and the concrete rule
