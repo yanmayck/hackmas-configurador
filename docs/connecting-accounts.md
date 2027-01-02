@@ -37,8 +37,29 @@ code, or GitHub.
   Paste it on the Fly screen. Direct link:
   [Connect Gemini](https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador).
   Without it the agent refuses to run.
-- **Fly.io** — pick Fly in the list and confirm. Unlocks
-  creating separate Machines/apps.
+- **Fly.io Machines API** — the flow on the real screen:
+  1. **Add connector** → pick **Fly.io Machines API**. The screen
+     says the connector gives your Sprite access to the official
+     Machines API, with token scope options.
+  2. Choose the scope: **read-only**, or **read/write** (full
+     Machines API). Deploying needs **read/write**.
+  3. Click **Generate token**.
+  4. Fill the connection: name (e.g. `Fly.io Machines`),
+     description, base URL `https://api.machines.dev`, and the
+     access token the screen generated. The token stays on that
+     screen/connector — never in chat, code, or GitHub.
+  5. Set the test URL to the org's apps endpoint
+     (`https://api.machines.dev/v1/apps?org_slug=<your-org>`)
+     and click **Test connection**. It must pass.
+  6. On **Access configuration**, allow the Sprite
+     (**Allow all sprites**, or restrict to
+     `hackmas-configurador` / the `hackmas-` prefix).
+  Connected and allowed, the agent can call the Machines API
+  through the connector. Read-only listing (`fly.list_apps`) is
+  wired and verified; creating apps/Machines and deploying to
+  them is still reported `planned_not_executed` until that
+  executor is built and proven — connecting the token alone does
+  not fake a deploy.
 - **Supabase** — Project URL + secret key from project
   Settings → API Keys. That key bypasses RLS and reaches the
   database REST API only; it does not create projects.
