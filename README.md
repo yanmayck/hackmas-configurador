@@ -146,7 +146,11 @@ researched list, grouped by category:
 
 Until an account is connected, the agent plans that service but
 cannot configure it, and reports those steps as
-`planned_not_executed`. Click-by-click per account:
+`planned_not_executed`. On **Access configuration**, allow the
+`hackmas-configurador` Sprite (**Allow all sprites**, the
+`hackmas-` prefix, or only that Sprite); without access, a
+connected connector still cannot be used by the agent.
+Click-by-click per account:
 [`docs/connecting-accounts.md`](docs/connecting-accounts.md).
 
 ### 2. Run the demo
