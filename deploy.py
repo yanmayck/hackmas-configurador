@@ -87,14 +87,18 @@ def service_info() -> dict:
     return json.loads(out.stdout)["service"]
 
 
-def wait_health(url: str, timeout: float = 60.0) -> dict:
+def wait_health(url: str, timeout: float = 60.0,
+                expect_fingerprint: str | None = None) -> dict:
     deadline = time.time() + timeout
     last = "no response"
     while time.time() < deadline:
         try:
             with urllib.request.urlopen(url, timeout=5) as resp:
                 body = json.loads(resp.read().decode())
-                if resp.status == 200 and body.get("status") == "ok":
+                if resp.status == 200 and body.get("status") == "ok" \
+                        and (expect_fingerprint is None or body.get(
+                            "demo_env_fingerprint")
+                            == expect_fingerprint):
                     return {"http": resp.status, **body}
                 last = f"HTTP {resp.status} {body}"
         except Exception as exc:  # wake-up / restart window
@@ -123,10 +127,10 @@ def deploy(project_dir: Path, approved: bool = False,
     log(f"env {DEMO_ENV_NAME} set (fingerprint "
         f"{fingerprint(value_v1)}, value never logged)")
 
-    local = wait_health(f"http://127.0.0.1:{PORT}/health")
+    local = wait_health(f"http://127.0.0.1:{PORT}/health",
+                        expect_fingerprint=fingerprint(value_v1))
     log(f"local health: HTTP {local['http']} "
         f"fingerprint={local.get('demo_env_fingerprint')}")
-    assert local.get("demo_env_fingerprint") == fingerprint(value_v1)
 
     _policy_gate("rotate_env", approved, audit, done)
     value_v2 = _secrets.token_urlsafe(24)
@@ -140,10 +144,10 @@ def deploy(project_dir: Path, approved: bool = False,
     log(f"rotated {DEMO_ENV_NAME}: {fingerprint(value_v1)} -> "
         f"{fingerprint(value_v2)} (old value replaced, not shown)")
 
-    local2 = wait_health(f"http://127.0.0.1:{PORT}/health")
+    local2 = wait_health(f"http://127.0.0.1:{PORT}/health",
+                         expect_fingerprint=fingerprint(value_v2))
     log(f"local health after rotation: HTTP {local2['http']} "
         f"fingerprint={local2.get('demo_env_fingerprint')}")
-    assert local2.get("demo_env_fingerprint") == fingerprint(value_v2)
     assert fingerprint(value_v1) != fingerprint(value_v2)
 
     _policy_gate("health_check", approved, audit, done)
