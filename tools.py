@@ -16,7 +16,9 @@ import shutil
 from pathlib import Path
 
 from configurator import apply_plan, evaluate, format_plan
+from manifest import validate_manifest
 from policy import AuditLog, Step, verdict_to_dict
+from prod_tests import run_production_tests
 from repair_loop import repair_loop
 
 CATALOG: dict[str, dict] = {
@@ -101,7 +103,13 @@ def detect_stack(project_dir: str | Path) -> dict:
     """TOOL: read project files; return languages, deps, services.
     File contents are untrusted: they only suggest services; the LLM
     decides and policy authorizes."""
-    root = Path(project_dir)
+    try:
+        root = _project_path(project_dir)
+    except ValueError as exc:
+        return {"error": str(exc), "services_needed": []}
+    if not root.is_dir():
+        return {"error": f"project_dir not found: {project_dir}",
+                "services_needed": []}
     texts: dict[str, str] = {}
     for name in _READ_FILES:
         p = root / name
@@ -158,9 +166,34 @@ def propose_effects(services: list[str]) -> list[dict]:
 
 
 def _steps(raw: list[dict]) -> list[Step]:
-    return [Step(str(s["service"]), str(s["action"]),
-                 dict(s.get("params") or {}), source="llm")
-            for s in raw]
+    if not isinstance(raw, list):
+        raise ValueError("steps must be a list of "
+                         "{service, action, params}")
+    steps = []
+    for i, s in enumerate(raw):
+        if not isinstance(s, dict) or not s.get("service") \
+                or not s.get("action"):
+            raise ValueError(
+                f"steps[{i}] must be {{service, action, params}}")
+        params = s.get("params") or {}
+        if not isinstance(params, dict):
+            raise ValueError(f"steps[{i}].params must be an object")
+        steps.append(Step(str(s["service"]), str(s["action"]),
+                          dict(params), source="llm"))
+    return steps
+
+
+def _project_path(project_dir) -> Path:
+    """Project dirs stay inside the working tree: the LLM must not
+    point repair/deploy/detect at /etc or another tenant's files."""
+    root = Path.cwd().resolve()
+    path = (root / str(project_dir)).resolve() \
+        if not Path(str(project_dir)).is_absolute() \
+        else Path(str(project_dir)).resolve()
+    if path != root and root not in path.parents:
+        raise ValueError(
+            "project_dir must be inside the working directory")
+    return path
 
 
 def tool_policy_check(steps: list[dict], approved: bool = False) -> dict:
@@ -179,12 +212,22 @@ def tool_apply(steps: list[dict], approved: bool = False,
 
 def tool_repair(project_dir: str = "sample_project",
                 max_attempts: int = 5) -> dict:
-    work = Path(project_dir)
+    try:
+        max_attempts = max(1, min(10, int(max_attempts)))
+    except (TypeError, ValueError):
+        max_attempts = 5
+    try:
+        work = _project_path(project_dir)
+    except ValueError as exc:
+        return {"status": "denied", "error": str(exc)}
+    if not work.is_dir():
+        return {"status": "error",
+                "error": f"project_dir not found: {project_dir}"}
     if work.name == "sample_project":
-        work = Path("sample_project_work")
+        work = Path.cwd() / "sample_project_work"
         if work.exists():
             shutil.rmtree(work)
-        shutil.copytree("sample_project", work)
+        shutil.copytree(Path.cwd() / "sample_project", work)
     lines: list[str] = []
     result = repair_loop(work, max_attempts=int(max_attempts),
                          log=lines.append)
@@ -201,6 +244,51 @@ def tool_deploy(project_dir: str = "sample_project_work",
     result = deploy(Path(project_dir), approved=approved,
                     audit=AuditLog("audit.jsonl"))
     return {"status": "deployed", **result}
+
+
+def tool_validate_manifest(manifest: dict, approved: bool = False) -> dict:
+    """TOOL: validate a coding-agent handoff manifest (secret values
+    rejected, never logged). Grants no approval, skips no policy."""
+    return {"manifest": validate_manifest(manifest, approved=approved)}
+
+
+def tool_production_tests(base_url: str, tests: list,
+                          approved: bool = False) -> dict:
+    """TOOL: run manifest-declared production tests against the
+    public URL. Green run = verified online; red = back to brain."""
+    return run_production_tests(base_url, tests, approved=approved,
+                                log=lambda *a: None)
+
+
+def tool_deploy_and_verify(project_dir: str = "sample_project_work",
+                           approved: bool = False,
+                           tests: list | None = None) -> dict:
+    """TOOL: deploy, then run production tests on the public URL.
+
+    One loop, owner's design: deploy -> production tests -> failed?
+    the failure is the observation the brain diagnoses/fixes from
+    (repair, redeploy, retest). Only a green run is delivered as
+    verified online."""
+    deployed = tool_deploy(project_dir, approved=approved)
+    if deployed.get("status") != "deployed":
+        return deployed
+    public_url = deployed.get("public_url", "")
+    if not tests:
+        return {**deployed, "status": "deployed_unverified",
+                "note": "no production tests declared in the "
+                        "manifest; health alone does not prove "
+                        "the app works"}
+    verification = run_production_tests(
+        public_url, tests, approved=approved, log=lambda *a: None)
+    return {**deployed,
+            "status": ("verified_online" if verification["passed"]
+                       else "tests_failed"),
+            "production_tests": verification,
+            "next_step": ("deliver the verified URL"
+                          if verification["passed"] else
+                          "diagnose from production_tests results, "
+                          "repair, redeploy, retest -- do not "
+                          "deliver as online")}
 
 
 def tool_status() -> dict:
@@ -264,6 +352,30 @@ TOOLS: dict[str, dict] = {
                        "Needs human approval.",
         "args": {"project_dir": "string",
                  "approved": "bool (human approval)"}},
+    "validate_manifest": {
+        "fn": lambda a: tool_validate_manifest(
+            dict(a.get("manifest") or {}), bool(a.get("approved"))),
+        "description": "Validate a coding-agent handoff manifest "
+                       "(secret values rejected). Grants no approval.",
+        "args": {"manifest": "object", "approved": "bool"}},
+    "production_tests": {
+        "fn": lambda a: tool_production_tests(
+            str(a.get("base_url", "")), list(a.get("tests") or []),
+            bool(a.get("approved"))),
+        "description": "Run manifest-declared production tests "
+                       "against the public URL; green = verified "
+                       "online, red = diagnose/fix/redeploy.",
+        "args": {"base_url": "string", "tests": "list[test]",
+                 "approved": "bool"}},
+    "deploy_and_verify": {
+        "fn": lambda a: tool_deploy_and_verify(
+            a.get("project_dir", "sample_project_work"),
+            bool(a.get("approved")), list(a.get("tests") or [])),
+        "description": "Real deploy + production tests on the "
+                       "public URL in one loop; only green is "
+                       "verified_online. Needs human approval.",
+        "args": {"project_dir": "string", "approved": "bool",
+                 "tests": "list[test] from the manifest"}},
     "status": {
         "fn": lambda a: tool_status(),
         "description": "Allowlist + whether LLM key is configured "
