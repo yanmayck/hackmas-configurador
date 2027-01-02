@@ -1,0 +1,8 @@
+# hackmas-configurador configuration.
+# Write once, done -- no terminal needed.
+# To swap the brain model, edit this one line, e.g.:
+#   model = "gemini-3.8-flash"      (bigger brain)
+#   model = "gemini-4-hydrogen"     (Gemini 4, fast)
+# No secrets in this file: the Gemini key stays in the
+# Sprites connector, never in a file.
+model = "gemini-3.5-flash-lite"
