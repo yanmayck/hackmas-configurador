@@ -43,31 +43,50 @@ code, or GitHub.
   to it are rerouted. Bigger options: `gemini-3.8-flash`, or
   `gemini-4-hydrogen`. If quota runs out (HTTP 429/503 after
   retries), the error message says to connect a key with quota
-  or change `model` in `configurator.toml` to a model
+  or change `GEMINI_MODEL` on the service to a model
   with quota left.
 
-  **Choosing the model: one line in `configurator.toml`.**
-  The file lives in the project root, next to `agent.py`, and
-  already ships in this repo:
+  **Choosing the model: `GEMINI_MODEL` env on the service.**
+  This is the main path. On a Sprite, environment variables
+  live in the service definition -- there is no separate env
+  screen in the dashboard, and nothing to set in the
+  connectors (connectors only hold the key). You set the
+  variable once, when creating or updating the service, and
+  it stays there across restarts:
+
+  ```bash
+  sprite-env services create <service> --cmd python3 \
+      --args demo.py --http-port 8080 \
+      --env GEMINI_MODEL=gemini-3.5-flash-lite
+  sprite-env services restart <service>
+  ```
+
+  `<service>` is the name of the service the agent runs as.
+  To swap models later, run the same create command again
+  with the new value (e.g.
+  `--env GEMINI_MODEL=gemini-3.8-flash`) -- creating over an
+  existing service replaces its definition, keeping the same
+  public URL -- then restart the service. Keep the other
+  `--env` entries your service already has in that command;
+  the new definition replaces the old one whole. Check what
+  is set with `sprite-env services get <service>`.
+
+  Alternative: `configurator.toml` in the project root, next
+  to `agent.py`, already ships in this repo:
 
   ```toml
   model = "gemini-3.5-flash-lite"
   ```
 
-  Write it once and you are done -- no terminal, no environment
-  variable. To swap models, edit that one line, e.g.
-  `model = "gemini-3.8-flash"`, save, run again. Your coding
-  agent can edit it for you; it is a normal project file. No
-  secrets in this file: the key stays in the connector.
+  Edit that one line to swap models. No secrets in this file:
+  the key stays in the connector.
 
   The handoff manifest can also declare a preferred model
-  (`"model": "gemini-3.8-flash"` at the top level -- see
-  `examples/sample-manifest.json`).
+  for one project (`"model": "gemini-3.8-flash"` at the top
+  level -- see `examples/sample-manifest.json`).
 
   Precedence, highest first: `GEMINI_MODEL` environment
-  variable if set (one-off override, e.g. in front of the
-  command: `GEMINI_MODEL=gemini-3.8-flash python3 -u demo.py
-  --approved`), then the manifest `model`, then
+  variable on the service, then the manifest `model`, then
   `configurator.toml`, then the built-in default
   `gemini-3.5-flash-lite`.
 - **Fly.io Machines API** — the flow on the real screen:
