@@ -44,7 +44,11 @@ code, or GitHub.
   `gemini-4-hydrogen`. If quota runs out (HTTP 429/503 after
   retries), the error message says to connect a key with quota
   or change `GEMINI_MODEL` on the service to a model
-  with quota left.
+  with quota left. Before that error, 429/503 retries with
+  backoff (honoring Retry-After, clean "retrying in Xs"
+  line), then falls back to `gemini-3.1-flash-lite`
+  automatically; override with `GEMINI_FALLBACK_MODELS`.
+  Never a raw traceback.
 
   **Choosing the model: `GEMINI_MODEL` env on the service.**
   This is the main path. On a Sprite, environment variables
