@@ -56,7 +56,7 @@ def main() -> int:
         audit.record("approval", {"scope": "demo agent run",
                                   "by": "human"})
     result = run_agent(manifest=manifest, approved=approved,
-                       audit=audit, max_steps=8,
+                       audit=audit, max_steps=12,
                        log=lambda m: print(m, flush=True))
     print("\n== agent summary ==")
     print(result["summary"])
