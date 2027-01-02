@@ -146,20 +146,31 @@ researched list, grouped by category:
   Default model: `gemini-3.5-flash-lite` (real stable model,
   cheap/free tier; `gemini-2.5-flash` was discontinued -- do
   not use it). Bigger options: `gemini-3.8-flash`,
-  `gemini-4-hydrogen`. Choose once in `configurator.toml` in
-  the project root -- it already ships with:
+  `gemini-4-hydrogen`.
 
-  ```toml
-  model = "gemini-3.5-flash-lite"
+  **Choosing the model: `GEMINI_MODEL` env on the service.**
+  On a Sprite, environment variables live in the service
+  definition -- there is no separate env screen in the
+  dashboard. Set it once when creating or updating the
+  service, and it stays across restarts:
+
+  ```bash
+  sprite-env services create <service> --cmd python3 \
+      --args demo.py --http-port 8080 \
+      --env GEMINI_MODEL=gemini-3.5-flash-lite
   ```
 
-  Edit that one line to swap models; no terminal needed. The
-  manifest can declare `"model"` too. Precedence:
-  `GEMINI_MODEL` env if set > manifest `model` >
+  To swap models, recreate the service definition with the
+  new value (same command, new `--env`) and restart it.
+  Alternatives: `model = "gemini-3.5-flash-lite"` in
+  `configurator.toml` in the project root, or `"model"` in
+  the handoff manifest for one project. Precedence:
+  `GEMINI_MODEL` env on the service > manifest `model` >
   `configurator.toml` > default. Full steps:
   [`docs/connecting-accounts.md`](docs/connecting-accounts.md).
   If quota runs out (HTTP 429/503), the error says so and
-  points at connecting a key with quota or changing `model`.
+  points at connecting a key with quota or changing the
+  model.
 - **Fly.io Machines API** — **Add connector** → Fly.io Machines
   API → choose scope (**read-only**, or **read/write** for
   deploy) → **Generate token** → name/description, base URL
