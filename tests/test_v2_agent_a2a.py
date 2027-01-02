@@ -36,11 +36,15 @@ class TestAgentLayer(unittest.TestCase):
         self.assertTrue(all(v.redirect for v in denied))
 
     def test_no_key_agent_refuses(self):
+        from unittest import mock
+        import agent
         from agent import MissingLLMError, run_agent
         old = {k: os.environ.pop(k, None)
                for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
         try:
-            with self.assertRaises(MissingLLMError) as ctx:
+            with mock.patch.object(agent, "gemini_gateway",
+                                   return_value=None), \
+                 self.assertRaises(MissingLLMError) as ctx:
                 run_agent("configure this project")
             self.assertIn("GEMINI_API_KEY", str(ctx.exception))
             self.assertIn("will not fake it", str(ctx.exception))
@@ -90,7 +94,12 @@ class TestA2A(unittest.TestCase):
             old = {k: os.environ.pop(k, None)
                    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
             try:
-                resp = json.loads(urllib.request.urlopen(req).read())
+                from unittest import mock
+                import agent
+                with mock.patch.object(agent, "gemini_gateway",
+                                       return_value=None):
+                    resp = json.loads(
+                        urllib.request.urlopen(req).read())
             finally:
                 for k, v in old.items():
                     if v is not None:
