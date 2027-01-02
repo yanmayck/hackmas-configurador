@@ -1,0 +1,109 @@
+# Architecture
+
+Two kinds of parts, with a hard boundary between thinking and
+authorizing — because an AI agent without AI makes no sense, and
+only its tools should be deterministic.
+
+![Flow](assets/flow.png)
+
+## Brain — `agent.py`
+
+Gemini is the agent. It receives the goal plus tool results
+(manifest or stack detection, policy verdicts, health, errors),
+decides the next step in JSON, calls a tool, observes, and
+iterates until the project is healthy/online, blocked, or at the
+step ceiling.
+
+Credential path, in order:
+
+1. **Sprites Google Gemini connector** — the code discovers it via
+   `sprite-env connectors find gemini` and calls
+   `POST {gateway}/v1beta/models/{model}:generateContent` sending
+   **no credential at all**; the gateway attaches the key, exactly
+   like GitHub.
+2. **Fallback:** `GEMINI_API_KEY` env + `google-genai` SDK.
+
+With neither, `MissingLLMError` stops everything with the exact
+connector setup URL. There is no keyword planner and no
+deterministic fallback brain. An earlier version had one; it was
+deleted on purpose.
+
+## Tools — `tools.py`, `configurator.py`, `repair_loop.py`, `deploy.py`, `prod_tests.py`
+
+Deterministic hands the brain calls:
+
+- `detect_stack` — reads `requirements.txt`, `package.json`,
+  `.env.example`, README, config; labelled fallback for a bare
+  repo when no manifest arrives. It feeds the LLM; it is not the
+  agent.
+- Service catalog — GitHub, Railway, Fly.io, Stripe, Inngest,
+  Sentry, Resend, Cloudflare, Supabase, Sprite deploy. Each entry
+  declares effects, env-var *names*, login method, official
+  docs/setup URLs, and real-vs-planned executor status.
+- GitHub reads (`whoami`, `list_repos`) executed live through the
+  Sprites connector gateway, no authorization header in code.
+- `repair` — configure → verify → diagnose → fix → repeat: starts
+  the project for real, probes health, diagnoses concrete
+  problems (port as string, raw secret in config, missing DB
+  reference), applies only policy-allowed fixes, stops at healthy,
+  attempt ceiling, or human-needed.
+- `deploy` / `deploy_and_verify` — registers the repaired project
+  as the Sprite's supervised `http` service (restart-always, port
+  8080), configures env, makes the URL public, rotates a demo env
+  var (definition replaced + service restarted; proof is the
+  SHA-256 fingerprint on `/health` changing, value never shown),
+  then runs the declared production tests on the public URL.
+  Note: Sprite service env is visible in the service definition
+  to the org, so only demo values go there; real credentials stay
+  in connectors.
+- `production_tests` — safe/idempotent by default; destructive
+  barred without human approval; only `http(s)` bases without
+  embedded credentials.
+
+## Policy — `policy.py`
+
+Deterministic code authorizing every effect the LLM requests, **by
+its effect on the world**:
+
+- allowlist per service, deny by default;
+- prerequisites (no webhook before deploy, no secret ref before
+  the app exists);
+- monthly cost ceiling — negative/NaN/inf costs are denied, they
+  do not slip under the ceiling;
+- human approval for paid/visible effects — approval is a fact
+  about the human, forced against the run's real approval flag;
+  the LLM cannot invent it;
+- destructive effects never auto-approved, not even with approval;
+- secret-reading/printing denied, with a redirecting explanation
+  of the legitimate path (reference by name, connector injects);
+- every verdict and execution lands in an append-only JSONL audit
+  log, with secret values redacted.
+
+## Interfaces — MCP and A2A expose the agent, not loose tools
+
+- **MCP** (`mcp_server.py`, stdio JSON-RPC): `configurator_agent`
+  (goal and/or manifest in, verified result out) and
+  `configurator_status`.
+- **A2A** (`a2a_server.py`, HTTP): Agent Card at
+  `/.well-known/agent-card.json`, JSON-RPC `SendMessage`/`GetTask`
+  at `/a2a` (v0.3 aliases accepted), tasks with state and
+  artifacts. Manifest travels as a data part.
+
+Without the Gemini connector, MCP returns a configuration error
+and A2A tasks fail with the same instruction — never a faked plan.
+
+References: A2A v1.0 <https://a2a-protocol.org/dev/whats-new-v1/>,
+Google GenAI SDK <https://googleapis.github.io/python-genai/>.
+
+## Why not webhooks / IaC / a generic provisioner?
+
+Webhooks notify about events at a URL that must already exist;
+configuring the webhook is one of the steps this agent plans. IaC
+converges state someone already declared; the gap is day one,
+across services owned by different companies, starting from a
+repo and a description. Generic provisioners exist — the
+differentiator here is governance: a persistent personal agent
+whose credentials never enter the machine or the model,
+authorizing each effect in code, callable by your coding agent
+over MCP/A2A, and only claiming success when production tests
+pass on the public URL.
