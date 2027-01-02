@@ -1,29 +1,9 @@
 # Plugins: adding a service, safely
 
-> **Plain words first.** The agent is an employee living in a
-> small rented room at Fly.io called a **Sprite** (a small Linux
-> computer). A **connector** is the doorman who holds your keys
-> outside the room and makes calls with them, so the agent never
-> sees a password or an **API key** (a long secret password a
-> service gives a program). A **manifest** is the structured
-> handoff note saying what a project needs, with **env var**
-> *names* only (an env var is a named note a program reads at
-> startup; the name is safe, the value is the secret). The
-> **policy** is the rulebook in code authorizing every effect.
-> **Deploy** means putting the project online; a **health check**
-> opens its `/health` page to ask "are you alive?". **MCP** is
-> how a coding agent calls a tool; **A2A** is how one agent sends
-> a task to another agent. **OAuth** is just the screen where a
-> service asks you to click **Authorize** instead of copying a
-> key. Connecting accounts, click by click:
-> [connecting-accounts.md](connecting-accounts.md) (from the repo
-> root: `docs/connecting-accounts.md`).
-
 In one sentence: when a project needs a service this agent does
 not know yet, the agent may *propose* a written description of
 how to use it — a draft — but a draft never runs. You approve it
 first, tests pass, and only then can it be used.
-
 
 Self-improvement with a brake (`plugins.py`, `plugins/`). When a
 project needs a service that is not in the catalog, the agent does
