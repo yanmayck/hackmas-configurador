@@ -30,6 +30,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from config import resolve_model
 from policy import AuditLog, Step, check_step
 
 SERVICE = "http"
@@ -66,6 +67,7 @@ def register_service(project_dir: Path, env_value: str) -> dict:
            "--http-port", str(PORT),
            "--dir", str(project_dir),
            "--env", f"{DEMO_ENV_NAME}={env_value}",
+           "--env", f"GEMINI_MODEL={resolve_model()}",
            "--env", f"PORT={PORT}"]
     out = _run(cmd)
     if out.returncode != 0:
