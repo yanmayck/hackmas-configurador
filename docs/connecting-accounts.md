@@ -37,6 +37,21 @@ code, or GitHub.
   Paste it on the Fly screen. Direct link:
   [Connect Gemini](https://fly.io/dashboard/<your-org>/sprites/connectors/new?type=gemini&sprite=<your-sprite>).
   Without it the agent refuses to run.
+  Model: default is `gemini-flash-lite-latest` — the earlier
+  `gemini-flash-latest` hit quota (HTTP 429/503) during the
+  demo, so the default moved to the lite model. To use another
+  model, set the `GEMINI_MODEL` env var where the agent runs;
+  no code edit needed:
+
+  ```bash
+  GEMINI_MODEL=gemini-flash-latest python3 demo.py --approved
+  GEMINI_MODEL=gemini-2.5-flash python3 demo.py --approved
+  ```
+
+  Any Gemini model name your key can call works. If quota runs
+  out (429/503 after retries), the error message says to
+  connect a key with quota or set `GEMINI_MODEL` to a model
+  with quota left.
 - **Fly.io Machines API** — the flow on the real screen:
   1. **Add connector** → pick **Fly.io Machines API**. The screen
      says the connector gives your Sprite access to the official
