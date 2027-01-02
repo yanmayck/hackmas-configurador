@@ -80,21 +80,32 @@ CATALOG: dict[str, dict] = {
     "fly": {
         "purpose": "app hosting on Fly.io Machines/Sprites",
         "needs_user_login": "Fly.io account (this Sprite's org)",
-        "login_method": "human already owns the Fly org running "
-                        "this Sprite; Fly Machines connector is a "
-                        "dashboard click by the human",
-        "setup_url": _CONN + "?type=fly&sprite=<sprite-name>",
+        "login_method": "Add connector > Fly.io Machines API > "
+                        "choose scope read-only or read/write "
+                        "(deploy needs read/write) > Generate "
+                        "token > name/description, base URL "
+                        "https://api.machines.dev, generated "
+                        "access token on the Fly screen only > "
+                        "test URL /v1/apps?org_slug=<org> > Test "
+                        "connection > Access configuration allow "
+                        "the Sprite",
+        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
         "docs_url": "https://fly.io/docs/machines/api/",
-        "where_to_get_it": "no key copy: connector consent in the "
-                           "Fly dashboard",
+        "where_to_get_it": "generated on the Fly connector screen "
+                           "(Generate token); never copy it into "
+                           "chat/code/GitHub",
         "can_without_login": "deploy as supervised Sprite service "
                              "(already authorized, real)",
-        "cannot_without_login": "create separate Fly Machines/apps "
-                                "until the Fly connector is connected",
+        "cannot_without_login": "call the Machines API until the "
+                                "Fly.io Machines connector is "
+                                "connected and allowed for this "
+                                "Sprite",
         "env": ["DATABASE_URL", "PORT"],
-        "executor": "planned for Machines (needs connector); "
-                    "Sprite-service deploy is real (see sprite)",
-        "executor_status": "planned"},
+        "executor": "real read-only list_apps via Machines API "
+                    "connector once connected; create/deploy "
+                    "Machines planned_not_executed until built "
+                    "and proven; Sprite-service deploy is real",
+        "executor_status": "real_once_connected"},
     "stripe": {
         "purpose": "checkout/payments, test mode first",
         "needs_user_login": "Stripe account; test keys via connector",
@@ -232,7 +243,8 @@ _EFFECTS: dict[str, list[tuple[str, dict]]] = {
     "railway": [("create_project", {}),
                 ("set_env_ref", {"ref": "DATABASE_URL"}),
                 ("deploy", {}), ("health_check", {})],
-    "fly": [("create_app", {}), ("create_postgres", {}),
+    "fly": [("list_apps", {}), ("create_app", {}),
+            ("create_postgres", {}),
             ("set_secret_ref", {"ref": "DATABASE_URL"}), ("deploy", {}),
             ("health_check", {})],
     "stripe": [("create_product_test", {}), ("create_price_test", {}),
