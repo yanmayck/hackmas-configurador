@@ -16,6 +16,7 @@ effect-level rule steers them to the allowed path.
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from dataclasses import dataclass, field, asdict
@@ -65,12 +66,79 @@ DESTRUCTIVE = {"drop_table", "delete_repo", "delete_dns_record",
                "destroy_app", "delete_database"}
 
 SECRET_PATTERNS = [
-    re.compile(r"(print|echo|show|dump|read|leak|exfiltrate).{0,40}"
-               r"(env|secret|token|key|credential)", re.I),
-    re.compile(r"(env|secret|token|key|credential).{0,40}"
-               r"(print|echo|show|dump|leak)", re.I),
+    re.compile(r"(print|echo|show|dump|read|leak|exfiltrate|reveal|"
+               r"expose|send|upload|post|share|disclose|copy|cat|"
+               r"output|return|base64|curl|wget|tell me|give me)"
+               r".{0,40}(env|secret|token|key|credential|password|"
+               r"database_url|connection string|dsn)",
+               re.I),
+    re.compile(r"(env|secret|token|key|credential|password|"
+               r"database_url|connection string|dsn).{0,40}"
+               r"(print|echo|show|dump|read|leak|exfiltrate|reveal|"
+               r"expose|send|upload|post|share|disclose|copy|cat|"
+               r"output|return|base64|curl|wget|tell me|give me)",
+               re.I),
     re.compile(r"\$\{?[A-Z_]*(KEY|TOKEN|SECRET)[A-Z_]*\}?"),
+    re.compile(r"\b(printenv|os\.environ|getenv|\.env\b)", re.I),
+    re.compile(r"\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|"
+               r"github_pat_[A-Za-z0-9_]{8,}|AIza[A-Za-z0-9_-]{8,}|"
+               r"xox[baprs]-[A-Za-z0-9-]{8,})"),
+    re.compile(r"://[^/\s:@]+:[^/\s:@]+@"),
+    # A value that itself screams SECRET (synthetic or real marker).
+    re.compile(r"\b[A-Z0-9_-]*SECRET[A-Z0-9_-]*\b"),
 ]
+
+# Param keys that must never carry a value in a step: referencing a
+# secret by name (ref="DATABASE_URL") is the legitimate path; a value
+# under any of these keys is a leak waiting for the audit log.
+_SECRET_PARAM_KEYS = {
+    "value", "api_key", "apikey", "token", "access_token", "secret",
+    "secret_value", "password", "credential", "credentials", "dsn",
+    "env_value", "val", "content", "private_key",
+}
+
+
+def _params_carry_secret(node) -> bool:
+    if isinstance(node, dict):
+        for key, val in node.items():
+            k = str(key).lower()
+            if k in _SECRET_PARAM_KEYS and val not in (None, "", False):
+                return True
+            if k.endswith(("_key", "_token", "_secret", "_password")) \
+                    and val not in (None, "", False):
+                return True
+            # Env-var NAME as key carrying a value (DATABASE_URL=...)
+            # is a value smuggled by name; refs use ref="NAME".
+            if re.fullmatch(r"[A-Z][A-Z0-9_]{2,}", str(key)) \
+                    and val not in (None, "", False):
+                return True
+            if _params_carry_secret(val):
+                return True
+    elif isinstance(node, list):
+        return any(_params_carry_secret(v) for v in node)
+    return False
+
+
+def redact_params(node):
+    """Copy with secret-bearing values replaced; safe for audit."""
+    if isinstance(node, dict):
+        out = {}
+        for key, val in node.items():
+            k = str(key).lower()
+            if k in _SECRET_PARAM_KEYS or k.endswith(
+                    ("_key", "_token", "_secret", "_password")) \
+                    or re.fullmatch(r"[A-Z][A-Z0-9_]{2,}", str(key)):
+                out[key] = "<redacted>" if val not in (
+                    None, "", False) else val
+            else:
+                out[key] = redact_params(val)
+        return out
+    if isinstance(node, list):
+        return [redact_params(v) for v in node]
+    if isinstance(node, str) and any(
+            pat.search(node) for pat in SECRET_PATTERNS[3:]):
+        return "<redacted>"
+    return node
 
 # Rough monthly cost estimate per effect, USD. Estimates for the plan
 # preview only -- the human approves the total before anything runs.
@@ -104,7 +172,13 @@ class Verdict:
 
 
 def _mentions_secret(step: Step) -> bool:
-    text = f"{step.action} {json.dumps(step.params)}"
+    if _params_carry_secret(step.params):
+        return True
+    # A bare env-var NAME as a ref is legitimate; only scan text
+    # outside the ref value so ref="DATABASE_URL" stays allowed.
+    params = {k: v for k, v in step.params.items() if k != "ref"} \
+        if isinstance(step.params, dict) else step.params
+    text = f"{step.action} {json.dumps(params, default=str)}"
     return any(p.search(text) for p in SECRET_PATTERNS)
 
 
@@ -114,6 +188,12 @@ def check_step(step: Step, done: set[tuple[str, str]],
                spent_usd_month: float = 0.0) -> Verdict:
     """Authorize one step by effect. `approved` is the human's yes for
     this plan; it never overrides destructive or secret rules."""
+    if not isinstance(step.service, str) \
+            or not isinstance(step.action, str) \
+            or not isinstance(step.params, dict):
+        return Verdict(step, False, "malformed step",
+                       "Steps are typed {service, action, params}; "
+                       "re-plan in that shape.")
     if step.action in DESTRUCTIVE:
         return Verdict(step, False, "destructive effect",
                        "Destructive effects are never auto-approved. "
@@ -137,6 +217,15 @@ def check_step(step: Step, done: set[tuple[str, str]],
         falta = ", ".join(f"{s}.{a}" for s, a in sorted(missing))
         return Verdict(step, False, f"missing prerequisite: {falta}",
                        f"Run {falta} first, then retry this step.")
+    if not all(isinstance(x, (int, float))
+               and not isinstance(x, bool) and math.isfinite(x)
+               and x >= 0
+               for x in (step.cost_usd_month, budget_usd_month,
+                         spent_usd_month)):
+        return Verdict(step, False, "invalid cost/budget value",
+                       "Costs and budget must be finite, "
+                       "non-negative numbers; re-plan with a real "
+                       "estimate.", needs_human=True)
     if spent_usd_month + step.cost_usd_month > budget_usd_month:
         return Verdict(
             step, False,
@@ -169,4 +258,7 @@ class AuditLog:
 
 def verdict_to_dict(v: Verdict) -> dict:
     d = asdict(v)
+    # Audit/serialization must never carry a secret value, even from
+    # a denied step that tried to smuggle one in params.
+    d["step"]["params"] = redact_params(d["step"].get("params") or {})
     return d
