@@ -3,31 +3,12 @@ name: hackmas-configurador-handoff
 description: When you finish building a project, hand it to the hackmas-configurador agent (A2A/MCP) with a structured manifest + production tests so it configures, deploys, verifies and only then reports the URL as online. Never include secret values.
 ---
 
-> **Plain words first.** The agent is an employee living in a
-> small rented room at Fly.io called a **Sprite** (a small Linux
-> computer). A **connector** is the doorman who holds your keys
-> outside the room and makes calls with them, so the agent never
-> sees a password or an **API key** (a long secret password a
-> service gives a program). A **manifest** is the structured
-> handoff note saying what a project needs, with **env var**
-> *names* only (an env var is a named note a program reads at
-> startup; the name is safe, the value is the secret). The
-> **policy** is the rulebook in code authorizing every effect.
-> **Deploy** means putting the project online; a **health check**
-> opens its `/health` page to ask "are you alive?". **MCP** is
-> how a coding agent calls a tool; **A2A** is how one agent sends
-> a task to another agent. **OAuth** is just the screen where a
-> service asks you to click **Authorize** instead of copying a
-> key. Connecting accounts, click by click:
-> [connecting-accounts.md](docs/connecting-accounts.md).
-
 Who this file is for: you, the coding agent that just built a
 project. It tells you exactly what note to write and where to
 send it so the configurator agent puts the project online and
 proves it works. You never send secret values; the human
 connects accounts once on Fly.io's website (see
 `docs/connecting-accounts.md` in this repo).
-
 
 # Hand off to hackmas-configurador
 
