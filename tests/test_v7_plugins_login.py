@@ -158,14 +158,33 @@ class TestPluginBrake(unittest.TestCase):
 
 class TestReadmeAndFoundations(unittest.TestCase):
     def test_readme_has_login_walkthrough(self):
+        # v8: README is the showcase; the full walkthrough lives in
+        # docs/connecting-accounts.md and README points at it.
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for needle in ("Log in to your accounts",
+        for needle in ("Connect your accounts",
                        "never creates an account",
                        "type=github", "type=gemini",
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare", "Supabase",
-                       "plugins/", "FOUNDATIONS"):
+                       "docs/connecting-accounts.md",
+                       "docs/assets/flow.png",
+                       "docs/assets/demo-output.png",
+                       "FOUNDATIONS"):
             self.assertIn(needle, readme)
+        walkthrough = (ROOT / "docs" / "connecting-accounts.md") \
+            .read_text(encoding="utf-8")
+        for needle in ("never creates an account",
+                       "type=github", "type=gemini", "type=fly",
+                       "type=supabase", "type=custom_api",
+                       "Railway", "Stripe", "Inngest", "Sentry",
+                       "Resend", "Cloudflare"):
+            self.assertIn(needle, walkthrough)
+        for doc in ("architecture.md", "manifest.md",
+                    "plugins.md", "testing.md"):
+            self.assertTrue((ROOT / "docs" / doc).exists(), doc)
+        for asset in ("flow.png", "demo-output.png"):
+            self.assertTrue(
+                (ROOT / "docs" / "assets" / asset).exists(), asset)
 
     def test_foundations_cites_papers_with_ids(self):
         skill = (ROOT / "skills" / "paper-grounded-agent"
