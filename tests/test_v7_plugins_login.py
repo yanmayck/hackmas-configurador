@@ -169,6 +169,9 @@ class TestReadmeAndFoundations(unittest.TestCase):
                        "Access configuration",
                        "Allow all sprites",
                        "docs/connectors.md",
+                       "Fly.io Machines API", "Generate token",
+                       "read/write", "api.machines.dev",
+                       "Test connection",
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare", "Supabase",
                        "docs/connecting-accounts.md",
@@ -187,7 +190,12 @@ class TestReadmeAndFoundations(unittest.TestCase):
                        "149", "connectors.md", "Add connector",
                        "Custom API",
                        "Railway", "Stripe", "Inngest", "Sentry",
-                       "Resend", "Cloudflare"):
+                       "Resend", "Cloudflare",
+                       "Fly.io Machines API", "Generate token",
+                       "read-only", "read/write",
+                       "https://api.machines.dev",
+                       "Test connection", "fly.list_apps",
+                       "planned_not_executed"):
             self.assertIn(needle, walkthrough)
         for doc in ("architecture.md", "manifest.md",
                     "plugins.md", "testing.md"):
