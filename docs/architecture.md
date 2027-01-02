@@ -1,28 +1,8 @@
 # Architecture
 
-> **Plain words first.** The agent is an employee living in a
-> small rented room at Fly.io called a **Sprite** (a small Linux
-> computer). A **connector** is the doorman who holds your keys
-> outside the room and makes calls with them, so the agent never
-> sees a password or an **API key** (a long secret password a
-> service gives a program). A **manifest** is the structured
-> handoff note saying what a project needs, with **env var**
-> *names* only (an env var is a named note a program reads at
-> startup; the name is safe, the value is the secret). The
-> **policy** is the rulebook in code authorizing every effect.
-> **Deploy** means putting the project online; a **health check**
-> opens its `/health` page to ask "are you alive?". **MCP** is
-> how a coding agent calls a tool; **A2A** is how one agent sends
-> a task to another agent. **OAuth** is just the screen where a
-> service asks you to click **Authorize** instead of copying a
-> key. Connecting accounts, click by click:
-> [connecting-accounts.md](connecting-accounts.md) (from the repo
-> root: `docs/connecting-accounts.md`).
-
 How to read this page: first the brain (who thinks), then the
 hands (what executes), then the rulebook (what is allowed), then
 the two doors other agents use to reach this one.
-
 
 Two kinds of parts, with a hard boundary between thinking and
 authorizing — because an AI agent without AI makes no sense, and
@@ -42,9 +22,8 @@ Credential path, in order:
 
 1. **Sprites Google Gemini connector** — the code discovers it via
    `sprite-env connectors find gemini` and calls
-   a web request to the doorman's address (the **gateway** —
-   the doorman's service window) asking Gemini to answer,
-   sending **no credential at all**; the doorman attaches the
+   a web request to the connector gateway address asking Gemini to answer,
+   sending **no credential at all**; the gateway attaches the
    key, exactly like GitHub.
 2. **Fallback:** the key in an env var (`GEMINI_API_KEY`) plus
    Google's Python library (an **SDK** is a ready-made library
