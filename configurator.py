@@ -99,7 +99,7 @@ def execute_fly_readonly(action: str, params: dict) -> dict:
     even with a read/write token connected."""
     if action != "list_apps":
         raise ValueError(f"no real executor for fly.{action} yet")
-    org = str(params.get("org_slug") or "yan-mayck")
+    org = str(params.get("org_slug") or "<your-org>")
     if not org.replace("-", "").replace("_", "").isalnum():
         raise ValueError("invalid org_slug")
     gateway = _connector_gateway("api.machines.dev",
