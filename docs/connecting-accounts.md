@@ -20,7 +20,7 @@ code, or GitHub.
 5. Paste the service's key on that screen, or click
    **Authorize** on the service's own screen.
 6. On **Access configuration**, choose who can use this
-   connection. Allow the `hackmas-configurador` Sprite:
+   connection. Allow your Sprite:
    **Allow all sprites** works, or restrict it with the
    `hackmas-` name prefix / select only that Sprite if the
    screen offers it. Without this access, the connector shows
@@ -35,7 +35,7 @@ code, or GitHub.
 - **Google Gemini** — required, it is the brain. Free key:
   [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
   Paste it on the Fly screen. Direct link:
-  [Connect Gemini](https://fly.io/dashboard/yan-mayck/sprites/connectors/new?type=gemini&sprite=hackmas-configurador).
+  [Connect Gemini](https://fly.io/dashboard/<your-org>/sprites/connectors/new?type=gemini&sprite=<your-sprite>).
   Without it the agent refuses to run.
 - **Fly.io Machines API** — the flow on the real screen:
   1. **Add connector** → pick **Fly.io Machines API**. The screen
@@ -53,26 +53,40 @@ code, or GitHub.
      and click **Test connection**. It must pass.
   6. On **Access configuration**, allow the Sprite
      (**Allow all sprites**, or restrict to
-     `hackmas-configurador` / the `hackmas-` prefix).
+     your Sprite / its name prefix).
   Connected and allowed, the agent can call the Machines API
   through the connector. Read-only listing (`fly.list_apps`) is
   wired and verified; creating apps/Machines and deploying to
   them is still reported `planned_not_executed` until that
   executor is built and proven — connecting the token alone does
   not fake a deploy.
-- **Supabase** — Project URL + secret key from project
-  Settings → API Keys. That key bypasses RLS and reaches the
-  database REST API only; it does not create projects.
+- **Supabase** — use **Custom API** to the **Management API**,
+  not the ready-made Supabase Database connector (that one only
+  reaches an existing project's database; it cannot create
+  projects, so it cannot put anything online). Steps: create an
+  access token at supabase.com/dashboard → account → Access
+  Tokens; Add connector → Custom API; base URL
+  `https://api.supabase.com`; paste the token on that screen;
+  Access configuration: allow this Sprite. Then the agent
+  creates the project itself, fetches its keys by API and
+  injects them into the deploy by reference — you never copy a
+  variable by hand.
 - **Stripe** — test secret key from Developers → API keys.
   Live keys stay with the human.
 - **Sentry** — auth token from Settings → Auth Tokens.
 - **Resend** — API key from the API Keys page.
 - **Cloudflare** — scoped API token from My Profile → API
   Tokens (DNS edit for your zone only).
-- **Railway / Inngest** — not in the ready-made list (checked
-  2027-01-02). Pick **Custom API** in the list and enter the
-  base URL + token: Railway token from Account Settings →
-  Tokens; Inngest keys from the app's Manage page.
+- **Vercel / Neon / Upstash** — ready-made connectors. Vercel
+  token from Settings → Tokens; Neon API key from Account
+  settings → API keys; Upstash Developer API key from the
+  console. Paste on the Fly screen, allow this Sprite.
+- **Railway** — Custom API, base URL
+  `https://backboard.railway.com`, token from Account Settings
+  → Tokens.
+- **Inngest** — no management API creates apps. Create the app
+  once at app.inngest.com, connect its event/signing keys via
+  Custom API; the agent injects them by reference.
 - **Any other service** — pick **Custom API** or **Custom MCP**
   in the list and enter the base URL + key. See also
   [plugins.md](plugins.md).
@@ -84,7 +98,7 @@ configure your account. Those steps return
 ## Run it after connecting
 
 ```bash
-cd /home/sprite/hackmas-configurador
+cd /home/sprite/<your-sprite>
 python3 demo.py --approved
 ```
 
