@@ -119,12 +119,97 @@ Honest scope, because a demo that fakes a deploy is worthless:
   env + `google-genai` (see `requirements.txt`). Without either,
   demo/MCP/A2A refuse clearly. Tests mock the LLM.
 
+## Log in to your accounts (step by step)
+
+**The one rule first:** the agent **never creates an account in
+your name and never logs in with your password**. You log in once,
+yourself, on each service's official screen, and connect it. After
+that the agent acts through the Sprites connector gateway -- the
+credential stays outside the Sprite and outside the LLM, and policy
+authorizes every effect. A key is pasted **only** on the official
+Fly/service screen: never in chat, never in code, never in a repo.
+
+Connector setup URLs follow one pattern (replace `<your-org>` and
+`<sprite-name>`):
+
+```
+https://fly.io/dashboard/<your-org>/sprites/connectors/new?type=<service>&sprite=<sprite-name>
+```
+
+1. **GitHub** (`type=github`) -- open the setup URL, sign in to
+   GitHub, authorize. No key to copy; OAuth consent. Without it the
+   agent cannot read/write your repos. With it: real read-only
+   effects today (`whoami`, `list_repos`).
+2. **Google Gemini** (`type=gemini`) -- the agent's brain. Get a
+   free key at <https://aistudio.google.com/apikey>, open the setup
+   URL, paste the key **on that Fly screen**, connect. Without it
+   the agent refuses to run (no fake intelligence). Fallback:
+   `GEMINI_API_KEY` in the Sprite environment + `google-genai`.
+3. **Fly.io** (`type=fly`) -- you already own the org running this
+   Sprite; connecting the Fly connector is one dashboard click.
+   Without it: deploy as a supervised Sprite service works (real);
+   creating separate Machines/apps stays `planned_not_executed`.
+4. **Supabase** (`type=supabase`) -- log in at supabase.com, open
+   your project, copy Project URL + secret key from Settings > API
+   Keys, paste them only on the Fly connector screen. That key
+   bypasses RLS and reaches the database REST API only; it does not
+   create projects. Executor: planned.
+5. **Railway / Stripe / Inngest / Sentry / Resend / Cloudflare**
+   (`type=custom_api`) -- same dance for each: log in on the
+   service's own site, create the credential there, connect it as a
+   custom connector. Where each credential lives:
+   - Railway: Account Settings > Tokens (API token).
+   - Stripe: Developers > API keys -- **test** secret key first;
+     live keys and KYB/identity are yours, never the agent's.
+   - Inngest: your app's Manage page (event + signing keys).
+   - Sentry: Settings > Auth Tokens, plus the project DSN under
+     project Settings > Client Keys.
+   - Resend: API Keys page; verifying your domain needs DNS
+     records only you can add.
+   - Cloudflare: My Profile > API Tokens -- create a **scoped**
+     token (DNS edit for your zone only); buying a domain is
+     always yours.
+   Without the connection the agent can plan that service's
+   effects and env-var names, but cannot configure your account;
+   steps report `planned_not_executed`. Executors for these are
+   planned, honestly labelled in the catalog (`tools.py: CATALOG`
+   carries login method, official docs/setup URLs, where to get
+   the credential, and real-vs-planned status per service; the
+   `research_service` tool returns it).
+
+### Adding a service that is not in the catalog (plugins)
+
+Self-improvement with a brake (`plugins.py`, `plugins/README.md`):
+the agent researches the service's official docs and **proposes a
+declarative plugin draft** (`propose_plugin` tool) with generated
+tests. A draft **never executes** -- not in production, not
+anywhere. A plugin only runs after a human approves it with green
+tests (`plugins/approved/`; approval is deliberately not an LLM
+tool, so the agent cannot approve its own plugin), and even then
+policy gates every effect: destructive/secret effects are rejected
+at manifest validation, write/paid effects need per-run human
+approval, and an approved plugin with no wired executor reports
+`planned_not_executed` naming the login you must connect. No
+official docs URL, no plugin: the gap is recorded and an update
+task is filed for you / your coding agent instead of inventing an
+API (this runtime has no general web-search tool, and says so).
+
+Design foundations, grounded in published papers (not our
+research): [`skills/paper-grounded-agent/SKILL.md`](skills/paper-grounded-agent/SKILL.md)
+-- each principle mapped to a concrete rule and where it lives in
+this repo (HeadNote arXiv:2612.47713, BeyondDRC arXiv:2612.35410,
+Automating Planning Research arXiv:2612.48240, Evolving Physics
+Simulators arXiv:2612.51061, FlemingBench arXiv:2612.50532,
+Memory Is Not Permission arXiv:2612.40629, Coding Agents as Task
+Compilers arXiv:2612.40577).
+
+
 ## Run it
 
 Inside the Sprite (GitHub connector connected):
 
 ```bash
-python3 -m unittest discover -s tests   # 1850 tests (LLM mocked)
+python3 -m unittest discover -s tests   # 1865 tests (LLM mocked)
 python3 demo.py --approved               # Gemini agent end-to-end
 python3 mcp_server.py                    # MCP: configurator_agent
 python3 a2a_server.py 8765               # A2A: agent card + JSON-RPC
@@ -174,6 +259,8 @@ fingir inteligência -- só as ferramentas são determinísticas
 Resend/Cloudflare/Supabase, política, reparo, deploy, rotação de
 env). Efeitos reais: GitHub via connector, autorreparo e deploy
 público; o resto é plano autorizado reportado como planejado.
+
+Login (resumo): quem loga é o humano, uma vez, na tela oficial de cada serviço (GitHub/Gemini via connectors do Sprite; Railway/Stripe/Inngest/Sentry/Resend/Cloudflare/Supabase via token/chave conectados na tela oficial, nunca no chat/código); o agente nunca cria conta nem usa tua senha. Serviço novo vira plugin declarativo em rascunho (`plugins/`), que só executa após aprovação humana + testes verdes. Fundamentos nos papers: `skills/paper-grounded-agent/SKILL.md` (FOUNDATIONS).
 
 ## v3/v4: real deploy, env rotation, real brain
 
@@ -225,4 +312,21 @@ negative/NaN costs, a repair tool that could be pointed outside
 the project tree, A2A echoing the raw manifest (with a disguised
 secret) in task history, `file://` production-test bases, and
 hostile config/manifest/decision shapes crashing instead of being
-denied. Total suite: 1,850 tests.
+denied. Total suite: 1,865 tests.
+
+## v7: login walkthrough, safe plugins, paper-grounded foundations
+
+The README now walks through logging in to every account (above):
+the human logs in once on the official screen and connects the
+service; the agent never creates accounts or uses their password.
+The catalog (`tools.py: CATALOG`, `research_service` tool) carries
+per-service login method, official docs/setup URLs, where the
+credential lives, what the agent can/cannot do without it, and
+real-vs-planned executor status. Unknown services go through the
+plugin brake (`plugins.py`): declarative draft + generated tests,
+drafts never execute, human approval + green tests promote to
+`plugins/approved/`, policy still gates every effect, and no
+official docs means a recorded gap + update task instead of an
+invented API. The design rules themselves are written down in
+`skills/paper-grounded-agent/SKILL.md`, each grounded in a cited
+paper (not our research) and mapped to code/tests.
