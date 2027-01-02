@@ -46,7 +46,7 @@ _SECRET_SHAPES = [
     re.compile(r"://[^/\s:@]+:[^/\s:@]+@"),
 ]
 
-_TOP_KEYS = {"manifest_version", "goal", "project", "runtime",
+_TOP_KEYS = {"manifest_version", "goal", "model", "project", "runtime",
              "services", "env", "limits", "verification",
              "note"}  # note: regenerated; makes validation idempotent
 _ENV_KEYS = {"name", "purpose", "required"}
@@ -196,6 +196,14 @@ def validate_manifest(raw, approved: bool = False) -> dict:
     if version not in (MANIFEST_VERSION, "1"):
         errors.append(
             f"manifest_version: required, must be {MANIFEST_VERSION!r}")
+    model = raw.get("model")
+    if model is not None and not (
+            isinstance(model, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,80}",
+                             model.strip())):
+        errors.append("model: must be a model name string like "
+                      "'gemini-3.5-flash-lite'")
+        model = None
     goal = raw.get("goal")
     if not isinstance(goal, str) or not goal.strip() \
             or len(goal) > _MAX_STR:
@@ -317,6 +325,7 @@ def validate_manifest(raw, approved: bool = False) -> dict:
     return {
         "manifest_version": MANIFEST_VERSION,
         "goal": goal.strip(),
+        "model": model.strip() if isinstance(model, str) else None,
         "project": {
             "name": str(project["name"]),
             "description": str(project.get("description", "")),
