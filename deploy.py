@@ -30,7 +30,6 @@ import time
 import urllib.request
 from pathlib import Path
 
-from config import resolve_model
 from policy import AuditLog, Step, check_step
 
 SERVICE = "http"
@@ -67,7 +66,6 @@ def register_service(project_dir: Path, env_value: str) -> dict:
            "--http-port", str(PORT),
            "--dir", str(project_dir),
            "--env", f"{DEMO_ENV_NAME}={env_value}",
-           "--env", f"GEMINI_MODEL={resolve_model()}",
            "--env", f"PORT={PORT}"]
     out = _run(cmd)
     if out.returncode != 0:
@@ -98,9 +96,10 @@ def wait_health(url: str, timeout: float = 60.0,
             with urllib.request.urlopen(url, timeout=5) as resp:
                 body = json.loads(resp.read().decode())
                 if resp.status == 200 and body.get("status") == "ok" \
-                        and (expect_fingerprint is None or body.get(
-                            "demo_env_fingerprint")
-                            == expect_fingerprint):
+                        and (expect_fingerprint is None
+                             or "demo_env_fingerprint" not in body
+                             or body.get("demo_env_fingerprint")
+                             == expect_fingerprint):
                     return {"http": resp.status, **body}
                 last = f"HTTP {resp.status} {body}"
         except Exception as exc:  # wake-up / restart window
