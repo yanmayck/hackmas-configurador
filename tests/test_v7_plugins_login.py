@@ -175,7 +175,8 @@ class TestReadmeAndFoundations(unittest.TestCase):
                        "Railway", "Stripe", "Inngest", "Sentry",
                        "Resend", "Cloudflare", "Supabase",
                        "docs/connecting-accounts.md",
-                       "gemini-flash-lite-latest", "GEMINI_MODEL",
+                       "gemini-3.5-flash-lite", "GEMINI_MODEL",
+                       "gemini-3.8-flash", "gemini-4-hydrogen",
                        "429/503",
                        "docs/assets/flow.png",
                        "docs/assets/demo-output.png",
@@ -197,8 +198,10 @@ class TestReadmeAndFoundations(unittest.TestCase):
                        "read-only", "read/write",
                        "https://api.machines.dev",
                        "Test connection", "fly.list_apps",
-                       "gemini-flash-lite-latest", "GEMINI_MODEL",
-                       "gemini-flash-latest", "429/503",
+                       "gemini-3.5-flash-lite", "GEMINI_MODEL",
+                       "gemini-3.8-flash", "gemini-4-hydrogen",
+                       "configurator.toml",
+                       "429/503",
                        "planned_not_executed"):
             self.assertIn(needle, walkthrough)
         for doc in ("architecture.md", "manifest.md",
