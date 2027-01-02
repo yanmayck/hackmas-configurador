@@ -86,6 +86,10 @@ def _scan_secrets(node, path: str, errors: list[str]) -> None:
         for i, val in enumerate(node):
             _scan_secrets(val, f"{path}[{i}]", errors)
     elif isinstance(node, str):
+        # An env var NAME (STRIPE_SECRET_KEY) is a reference, not a
+        # value -- declaring it by name is exactly the design.
+        if path.endswith(".name") and _ENV_NAME.match(node):
+            return
         if any(pat.search(node) for pat in _SECRET_SHAPES):
             errors.append(
                 f"{path}: looks like a secret value disguised in "
