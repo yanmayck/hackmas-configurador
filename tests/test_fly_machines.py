@@ -34,9 +34,9 @@ class TestFlyMachines(unittest.TestCase):
                                return_value="http://gw"), \
              mock.patch.object(configurator, "_get_json", fake_get):
             out = configurator.execute_fly_readonly(
-                "list_apps", {"org_slug": "yan-mayck"})
+                "list_apps", {"org_slug": "your-org"})
         self.assertEqual(out, {"http": 200, "apps": ["demo-app"]})
-        self.assertIn("/v1/apps?org_slug=yan-mayck", seen["url"])
+        self.assertIn("/v1/apps?org_slug=your-org", seen["url"])
 
     def test_create_deploy_not_real_executor(self):
         self.assertNotIn(("fly", "create_app"),
