@@ -64,9 +64,11 @@ CATALOG: dict[str, dict] = {
     "railway": {
         "purpose": "app hosting + managed Postgres",
         "needs_user_login": "Railway account + token connector",
-        "login_method": "human creates/logs into Railway, creates "
-                        "an API token in Account Settings > Tokens, "
-                        "connects it as a Sprites custom connector",
+        "login_method": "no ready-made Railway connector in "
+                        "the Fly list (checked 2027-01-02 via "
+                        "sprite-env connectors list): human creates "
+                        "an API token in Account Settings > Tokens "
+                        "and connects it via custom_api",
         "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
         "docs_url": "https://docs.railway.com/reference/public-api",
         "where_to_get_it": "railway.com > Account Settings > Tokens",
@@ -96,11 +98,13 @@ CATALOG: dict[str, dict] = {
     "stripe": {
         "purpose": "checkout/payments, test mode first",
         "needs_user_login": "Stripe account; test keys via connector",
-        "login_method": "human logs into Stripe, copies the TEST "
+        "login_method": "ready-made Sprites connector (choose "
+                        "Stripe in the dashboard list; nothing to "
+                        "download/install): human copies the TEST "
                         "secret key from Developers > API keys and "
-                        "connects it on the official screen; live "
+                        "pastes it on the Fly connector screen; live "
                         "keys/KYB are the human's, never the agent's",
-        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "setup_url": _CONN + "?type=stripe&sprite=<sprite-name>",
         "docs_url": "https://docs.stripe.com/api",
         "where_to_get_it": "dashboard.stripe.com > Developers > "
                            "API keys (test mode)",
@@ -112,9 +116,11 @@ CATALOG: dict[str, dict] = {
     "inngest": {
         "purpose": "event-driven jobs instead of running Redis",
         "needs_user_login": "Inngest account; keys via connector",
-        "login_method": "human logs into Inngest, gets event/signing "
-                        "keys from the app's Manage page, connects "
-                        "them on the official screen",
+        "login_method": "no ready-made Inngest connector in "
+                        "the Fly list (checked 2027-01-02 via "
+                        "sprite-env connectors list): human gets "
+                        "event/signing keys from the app Manage page "
+                        "and connects them via custom_api",
         "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
         "docs_url": "https://www.inngest.com/docs",
         "where_to_get_it": "app.inngest.com > app > Manage > keys",
@@ -126,10 +132,12 @@ CATALOG: dict[str, dict] = {
     "sentry": {
         "purpose": "error tracking / observability",
         "needs_user_login": "Sentry account + org/project DSN",
-        "login_method": "human logs into Sentry, creates org/"
-                        "project, copies DSN + auth token from "
-                        "Settings, connects on the official screen",
-        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "login_method": "ready-made Sprites connector (choose "
+                        "Sentry in the dashboard list; nothing to "
+                        "download/install): human creates org/project, "
+                        "copies DSN + auth token from Settings, "
+                        "pastes them on the Fly connector screen",
+        "setup_url": _CONN + "?type=sentry&sprite=<sprite-name>",
         "docs_url": "https://docs.sentry.io/api/",
         "where_to_get_it": "sentry.io > Settings > Auth Tokens; "
                            "DSN in project Settings > Client Keys",
@@ -141,10 +149,12 @@ CATALOG: dict[str, dict] = {
     "resend": {
         "purpose": "transactional email",
         "needs_user_login": "Resend account + verified domain",
-        "login_method": "human logs into Resend, verifies their "
+        "login_method": "ready-made Sprites connector (choose "
+                        "Resend in the dashboard list; nothing to "
+                        "download/install): human verifies their "
                         "domain (DNS records only they can add), "
                         "creates an API key, connects it officially",
-        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "setup_url": _CONN + "?type=resend&sprite=<sprite-name>",
         "docs_url": "https://resend.com/docs/api-reference",
         "where_to_get_it": "resend.com > API Keys",
         "can_without_login": "plan domain/env effects",
@@ -155,12 +165,14 @@ CATALOG: dict[str, dict] = {
     "cloudflare": {
         "purpose": "domain DNS + firewall/WAF",
         "needs_user_login": "Cloudflare account + token connector",
-        "login_method": "human logs into Cloudflare, creates a "
+        "login_method": "ready-made Sprites connector (choose "
+                        "Cloudflare in the dashboard list; nothing to "
+                        "download/install): human creates a "
                         "scoped API token (My Profile > API Tokens, "
                         "DNS edit for their zone only), connects it "
-                        "as a custom connector; buying a domain is "
+                        "on the Fly connector screen; buying a domain is "
                         "always the human's",
-        "setup_url": _CONN + "?type=custom_api&sprite=<sprite-name>",
+        "setup_url": _CONN + "?type=cloudflare&sprite=<sprite-name>",
         "docs_url": "https://developers.cloudflare.com/api/",
         "where_to_get_it": "dash.cloudflare.com > My Profile > "
                            "API Tokens",
