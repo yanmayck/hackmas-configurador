@@ -1,0 +1,19 @@
+{
+  "manifest_version": "1.0",
+  "goal": "Deploy examples/real_test_app (project_dir examples/real_test_app) until production tests pass on the public URL.",
+  "project": {"name": "pet-shop-teste", "description": "Structured pet shop landing + products API, stdlib Python."},
+  "runtime": {"start_command": "python3 app.py", "port": 8080, "health_path": "/health"},
+  "services": [
+    {"name": "github", "why": "source repo", "status": "configured"},
+    {"name": "sprite", "why": "deploy target", "status": "missing"}
+  ],
+  "env": [{"name": "PORT", "purpose": "port the app binds", "required": false}],
+  "limits": {"monthly_cost_ceiling_usd": 5, "autonomy": "act_with_approval"},
+  "verification": {"tests": [
+    {"name": "health ok", "method": "GET", "path": "/health", "expect_status": 200, "expect_body_contains": "\"status\": \"ok\"", "timeout_seconds": 15},
+    {"name": "root serves shop", "method": "GET", "path": "/", "expect_status": 200, "expect_body_contains": "Pet Shop Teste", "timeout_seconds": 15},
+    {"name": "products api", "method": "GET", "path": "/api/products", "expect_status": 200, "expect_body_contains": "Racao premium", "timeout_seconds": 15},
+    {"name": "unknown 404", "method": "GET", "path": "/nope", "expect_status": 404, "timeout_seconds": 15}
+  ]},
+  "model": "gemini-3.5-flash-lite"
+}
