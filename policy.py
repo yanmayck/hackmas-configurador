@@ -25,8 +25,8 @@ from dataclasses import dataclass, field, asdict
 ALLOWLIST: dict[str, set[str]] = {
     "github": {"whoami", "list_repos", "create_repo", "set_repo_secret_ref",
                "enable_actions"},
-    "fly": {"create_app", "create_postgres", "set_secret_ref", "deploy",
-            "health_check"},
+    "fly": {"list_apps", "create_app", "create_postgres",
+            "set_secret_ref", "deploy", "health_check"},
     "stripe": {"create_product_test", "create_price_test",
                "create_webhook_test"},
     "cloudflare": {"create_dns_record", "set_worker_env_ref"},
